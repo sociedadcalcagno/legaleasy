@@ -79,6 +79,11 @@ exports.handler = async (event) => {
 
     const shouldEscalate = detectEscalation(`${message} ${documentContext?.name || ""} ${documentContext?.text || ""}`);
     const dismissalContext = /desp[ie]d|me (van a echar|echaron)/.test(`${text} ${normalizeLoose(getLastUserMessage(history))}`);
+    if (!documentContext && /me despidieron|estoy despedid[oa]|me echaron|despido verbal/.test(text)
+        && /verbal|de palabra|en persona|sin carta|no me (dieron|entregaron|entrego) carta|que no vuelva/.test(text)
+        && /que hago|como procedo|que debo hacer|que puedo hacer|sigo yendo/.test(text)) {
+      return json(200, { service: "laboral", provider: "local-engine", answer: "Si tu empleador te comunicó el despido de palabra, no esperes una carta para buscar orientación. La falta de carta no significa por sí sola que el contrato siga vigente.\n\nAnota cuándo ocurrió, las palabras que usaron y quién estaba presente. Guarda los mensajes y pide por escrito que te confirmen la fecha y el motivo del despido. Contacta cuanto antes a la Inspección del Trabajo para consultar cómo dejar constancia y qué plazo tienes para reclamar." });
+    }
     if (!documentContext && dismissalContext && /rumor|a lo mejor|quizas|puede que/.test(text)
         && /que hago manana|sigo yendo|debo (ir|asistir)|voy a trabajar/.test(text)
         && !/me despidieron|me echaron|no (vuelva|vengas|vayas)|impidieron|negaron|licencia/.test(text)) {
