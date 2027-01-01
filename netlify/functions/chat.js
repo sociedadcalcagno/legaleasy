@@ -3,6 +3,7 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
 const pdfParse = require("pdf-parse");
 const { ollamaConfig, askOllama } = require("../../lib/ollama");
 const { askGroq } = require("../../lib/groq");
+const { isCesantia, cesantiaFallback, validCesantiaAnswer } = require("../../lib/cesantia");
 const { buildKnowledgeContext, detectEscalation, getLegalArea } = require("./legal-knowledge");
 
 const serviceLabels = {
@@ -59,8 +60,10 @@ exports.handler = async (event) => {
       .filter(item => ["user", "assistant"].includes(item?.role) && typeof item.content === "string")
       .map(item => ({ role: item.role, content: cleanText(item.content, 1500) })) : [];
     const requestedService = cleanText(body.service, 80);
-    const detectedService = detectService(message, documentContext, history);
-    const service = requestedService === "auto" ? detectedService : chooseService(requestedService, detectedService, message, documentContext);
+    const text = normalizeLoose(message);
+    const cesantia = isCesantia(text, history.filter(m => m.role === "user").map(m => normalizeLoose(m.content)));
+    const detectedService = cesantia ? "laboral" : detectService(message, documentContext, history);
+    const service = cesantia || requestedService === "auto" ? detectedService : chooseService(requestedService, detectedService, message, documentContext);
 
     if (!message) {
       return json(400, { error: "Escribe una consulta antes de enviar" });
@@ -70,7 +73,6 @@ exports.handler = async (event) => {
       return json(400, { error: "Servicio no válido" });
     }
 
-    const text = normalizeLoose(message);
     const onlySocial = /^(hola|holi|buenas|buen dia|buenos dias|buenas tardes|buenas noches|aloo?|hello|hi|gracias|muchas gracias|vale|ok gracias|perfecto gracias|bkn gracias|chao|chau|adios|hasta luego|nos vemos)( como estas| por todo)?$/.test(text);
     const socialAnswer = onlySocial && buildSocialAnswer(message, history);
     if (socialAnswer) {
@@ -82,7 +84,7 @@ exports.handler = async (event) => {
       return json(200, { service: "laboral", provider: "local-engine", answer: "El sueldo base es la parte fija que pactaste en el contrato. El bruto puede ser mayor porque puede incluir bonos, comisiones y horas extra. El líquido es lo que recibes tras aplicar los descuentos al total de haberes.\n\nPor ejemplo, si tu base es $700.000 y ese mes ganas $100.000 en comisiones, sumas $800.000 antes de descuentos. Para saber cuánto recibirás hay que mirar los demás haberes y descuentos de la liquidación." });
     }
     const dismissalContext = /desp[ie]d|me (van a echar|echaron)/.test(`${text} ${normalizeLoose(getLastUserMessage(history))}`);
-    if (!documentContext && /me despidieron|estoy despedid[oa]|me echaron|despido verbal/.test(text)
+    if (!cesantia && !documentContext && /me despidieron|estoy despedid[oa]|me echaron|despido verbal/.test(text)
         && /verbal|de palabra|en persona|sin carta|no me (dieron|entregaron|entrego) carta|que no vuelva/.test(text)
         && /que hago|como procedo|que debo hacer|que puedo hacer|sigo yendo/.test(text)) {
       return json(200, { service: "laboral", provider: "local-engine", answer: "Si tu empleador te comunicó el despido de palabra, no esperes una carta para buscar orientación. La falta de carta no significa por sí sola que el contrato siga vigente.\n\nAnota cuándo ocurrió, las palabras que usaron y quién estaba presente. Guarda los mensajes y pide por escrito que te confirmen la fecha y el motivo del despido. Contacta cuanto antes a la Inspección del Trabajo para consultar cómo dejar constancia y qué plazo tienes para reclamar." });
@@ -100,7 +102,10 @@ exports.handler = async (event) => {
         return json(200, { service, provider: "local-engine", answer: "Claro, adjúntalo aquí y dime qué te preocupa. Si prefieres, puedes ocultar los datos personales o pegar solo la parte que quieres revisar." });
       }
       const provider = mode === "groq" ? askGroq : askOllama;
-      const result = await provider({ service, message, history, documentContext, shouldEscalate });
+      const result = await provider({ service, message, history, documentContext, shouldEscalate, cesantia });
+      if (cesantia && !validCesantiaAnswer(text, result?.answer)) {
+        return json(200, { service, answer: cesantiaFallback(text), provider: "local-guide", fallback: true });
+      }
       if (result) return json(200, { service, ...result });
 
       let answer;
