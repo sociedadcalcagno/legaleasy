@@ -81,6 +81,13 @@ server.listen(PORT, () => {
 
 async function handleChat(request, response) {
   const body = await readJsonBody(request);
+  if (process.env.CHAT_MODE !== "legacy") {
+    process.env.OLLAMA_URL ||= "http://127.0.0.1:11434/api/chat";
+    const { handler } = require("./netlify/functions/chat");
+    const result = await handler({ httpMethod: "POST", body: JSON.stringify(body) });
+    sendJson(response, result.statusCode, JSON.parse(result.body));
+    return;
+  }
   const service = body.service;
   const message = typeof body.message === "string" ? body.message.trim() : "";
   const documentContext = normalizeDocumentContext(body.document);
@@ -275,7 +282,8 @@ async function serveStatic(request, response) {
   const safePath = path.normalize(decodeURIComponent(requestPath)).replace(/^([.][.][/\\])+/, "");
   const filePath = path.join(rootDir, safePath);
 
-  if (!filePath.startsWith(rootDir)) {
+  const relative = path.relative(rootDir, filePath).replace(/\\/g, "/");
+  if (!/^(assets\/|index\.html$|app\.js$|styles\.css$|favicon\.ico$|robots\.txt$|sitemap\.xml$)/.test(relative)) {
     sendJson(response, 403, { error: "Acceso denegado" });
     return;
   }

@@ -1,6 +1,7 @@
 const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
 const pdfParse = require("pdf-parse");
+const { ollamaConfig, askOllama } = require("../../lib/ollama");
 const { buildKnowledgeContext, detectEscalation, getLegalArea } = require("./legal-knowledge");
 
 const serviceLabels = {
@@ -33,6 +34,8 @@ exports.handler = async (event) => {
       ok: true,
       service: "LegalEasy chat API",
       method: "POST",
+      mode: process.env.CHAT_MODE === "legacy" ? "legacy" : "ollama",
+      ollamaConfigured: Boolean(ollamaConfig()),
       openaiModel: OPENAI_MODEL,
       geminiModel: GEMINI_MODEL,
       openaiConfigured: Boolean(process.env.OPENAI_API_KEY),
@@ -48,7 +51,9 @@ exports.handler = async (event) => {
     const body = parseBody(event.body);
     const message = cleanText(body.message, 5000);
     const documentContext = await enrichDocumentContext(normalizeDocument(body.document));
-    const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
+    const history = Array.isArray(body.history) ? body.history.slice(-10)
+      .filter(item => ["user", "assistant"].includes(item?.role) && typeof item.content === "string")
+      .map(item => ({ role: item.role, content: cleanText(item.content, 1500) })) : [];
     const requestedService = cleanText(body.service, 80);
     const detectedService = detectService(message, documentContext, history);
     const service = requestedService === "auto" ? detectedService : chooseService(requestedService, detectedService, message, documentContext);
@@ -61,12 +66,35 @@ exports.handler = async (event) => {
       return json(400, { error: "Servicio no válido" });
     }
 
-    const socialAnswer = buildSocialAnswer(message, history);
+    const text = normalizeLoose(message);
+    const onlySocial = /^(hola|holi|buenas|buen dia|buenos dias|buenas tardes|buenas noches|aloo?|hello|hi|gracias|muchas gracias|vale|ok gracias|perfecto gracias|bkn gracias|chao|chau|adios|hasta luego|nos vemos)( como estas| por todo)?$/.test(text);
+    const socialAnswer = onlySocial && buildSocialAnswer(message, history);
     if (socialAnswer) {
       return json(200, { answer: socialAnswer, service, provider: "local-engine" });
     }
 
     const shouldEscalate = detectEscalation(`${message} ${documentContext?.name || ""} ${documentContext?.text || ""}`);
+    if (process.env.CHAT_MODE !== "legacy") {
+      if (!documentContext && /documento|archivo|contrato|pdf/.test(text) &&
+          /pasarte|adjuntar|subir|enviarte|te mando|lo ?revisas|te puedo mandar/.test(text)) {
+        return json(200, { service, provider: "local-engine", answer: "Claro, adjúntalo aquí y dime qué te preocupa. Si prefieres, puedes ocultar los datos personales o pegar solo la parte que quieres revisar." });
+      }
+      const result = await askOllama({ service, message, history, documentContext, shouldEscalate });
+      if (result) return json(200, { service, ...result });
+
+      let answer;
+      if (documentContext && !documentContext.text) {
+        answer = "No pude leer el contenido del archivo. ¿Puedes pegar aquí el fragmento que quieres revisar o subir un PDF con texto seleccionable?";
+      } else {
+        answer = buildConversationalAnswer(service, message, documentContext, history, shouldEscalate)
+          || (documentContext ? "No logré ubicar ese punto en el documento. ¿Qué frase o cláusula te gustaría aclarar?" :
+            buildLocalFallback(service, message, null, history, shouldEscalate));
+      }
+      if (normalizeLoose(answer) === normalizeLoose(getLastAssistantMessage(history))) {
+        answer = "Perdón, no capté bien tu última duda. ¿Qué parte de mi respuesta quieres que aclare o corrija?";
+      }
+      return json(200, { service, answer, provider: "local-guide", fallback: true });
+    }
     const preferProviderDocumentReview = shouldUseProviderForDocumentReview(message, documentContext);
     const conversationalAnswer = preferProviderDocumentReview ? null : buildConversationalAnswer(service, message, documentContext, history, shouldEscalate);
     if (!preferProviderDocumentReview && conversationalAnswer) {
@@ -407,7 +435,7 @@ function buildLocalFallback(service, message, documentContext, history = [], sho
       : `Para orientarte mejor necesito ubicar algunos antecedentes clave: ${area.review?.slice(0, 5).join(", ") || "hechos, fechas y documentos"}.`,
     shouldEscalate || hasUrgency
       ? "Como hay señales de riesgo o plazo, conviene que estos antecedentes sean revisados antes de hacer una actuación formal."
-      : area.rule || "Punto clave: mientras más específico sea el hecho y el documento, mejor se puede orientar el siguiente paso.",
+      : "Cuéntame qué resultado buscas para poder orientarte mejor.",
     "¿Hay un plazo concreto o documento que debas firmar o responder?"
   ].join("\n\n");
 }
@@ -419,11 +447,6 @@ function buildConversationalAnswer(service, message, documentContext, history = 
   const documentAnswer = buildDocumentAwareAnswer(message, documentContext, history);
   if (documentAnswer) {
     return documentAnswer;
-  }
-
-  const socialAnswer = buildSocialAnswer(message, history);
-  if (socialAnswer) {
-    return socialAnswer;
   }
 
   const conceptAnswer = buildConceptAnswer(message);
@@ -512,7 +535,7 @@ function buildLaborContractDocumentAnswer(messageText, documentContext, history 
   const userHistory = normalizeLoose(getUserHistoryText(history));
   const lastUserText = normalizeLoose(getLastUserMessage(history));
   const lastAssistantText = normalizeLoose(getLastAssistantMessage(history));
-  const isAffirmative = /^(si|sí|sii|ya|dale|ok|bueno|por favor|si por favor|sí por favor|claro)(\s|$)/.test(messageText) && messageText.split(" ").length <= 4;
+  const isAffirmative = /^(sii?|ya|dale|ok|bueno|claro)( por favor)?$|^por favor$/.test(messageText);
   const asksNextStep = /que tengo que hacer|qué tengo que hacer|que hago|qué hago|ahora que|ahora qué|siguiente paso|como sigo|cómo sigo|que corresponde|qué corresponde/.test(messageText);
   const saysWorker = /^(trabajador|soy trabajador|como trabajador|desde trabajador)(\s|$)/.test(messageText);
 
@@ -550,14 +573,14 @@ function buildLaborContractDocumentAnswer(messageText, documentContext, history 
 
   if (/sueldo|remuneracion|remuneración|pago|monto|liquido|líquido|bruto/.test(messageText)) {
     const remunerationSnippet = findDocumentSnippet(documentContext.text, /(remuneraci[oó]n|sueldo|renta|pago|liquido|líquido|bruto)/i);
-    const amount = extractMoneyAmount(remunerationSnippet || documentContext.text);
+    const amount = extractMoneyAmount(remunerationSnippet);
     return [
       "Ya, miremos sueldo.",
       remunerationSnippet
         ? `En el contrato aparece una cláusula de remuneración${amount ? ` con monto ${amount}` : ""}: "${remunerationSnippet}".`
         : "No logro aislar una cláusula clara de remuneración desde el texto extraído del PDF, así que no voy a inventar el monto.",
       amount
-        ? "Eso está mejor que una redacción ambigua, porque indica monto y señala que es bruto. Igual revisaría si además dice fecha o forma de pago, bonos variables y descuentos permitidos."
+        ? "Compara ese monto con la oferta y fíjate si corresponde al sueldo base o al total con asignaciones. El monto bruto no equivale a lo que recibes después de descuentos."
         : "Para que esté bien redactado, debería decir con claridad el sueldo o forma de cálculo, periodicidad de pago, bonos o variables si existen, descuentos autorizados y si el monto es bruto o líquido.",
       "¿Quieres que revise ahora si los bonos o variables quedan claros?"
     ].join("\n\n");
@@ -621,7 +644,7 @@ function buildLaborContractBonusAnswer(documentContext) {
 
 function buildLaborContractNextStepsAnswer(documentContext, fromWorkerPerspective = false) {
   const remunerationSnippet = findDocumentSnippet(documentContext.text, /(remuneraci[oó]n|sueldo|renta|pago|liquido|líquido|bruto)/i);
-  const amount = extractMoneyAmount(remunerationSnippet || documentContext.text);
+  const amount = extractMoneyAmount(remunerationSnippet);
   const durationSnippet = findDocumentSnippet(documentContext.text, /(plazo|indefinid|duraci[oó]n|fecha de inicio|vigencia|vencimiento|t[eé]rmino)/i);
   const isIndefinite = /duraci[oó]n indefinida|contrato tendr[aá] duraci[oó]n indefinida|indefinido/.test(normalizeLoose(durationSnippet));
 
@@ -630,7 +653,7 @@ function buildLaborContractNextStepsAnswer(documentContext, fromWorkerPerspectiv
       ? "Perfecto, lo miro desde tu lado como trabajador."
       : "Con este contrato, lo que haría ahora es no firmarlo a ciegas: primero cerrar las dudas principales y guardar respaldo.",
     [
-      amount ? `Sueldo: aparece monto ${amount} y se señala como remuneración bruta.` : "Sueldo: hay que confirmar que aparezca monto, forma de pago y si es bruto o líquido.",
+      amount ? `Remuneración: aparece ${amount}. Compáralo con lo ofrecido.` : "Sueldo: hay que confirmar que aparezca monto, forma de pago y si es bruto o líquido.",
       isIndefinite ? "Duración: aparece como contrato indefinido, con fecha de inicio y sin fecha final." : "Duración: hay que confirmar si es plazo fijo o indefinido y que la fecha esté clara.",
       "Revisa además jornada/horario, funciones reales del cargo, lugar de trabajo, bonos variables, descuentos y reglas de término."
     ].join("\n"),
@@ -656,12 +679,12 @@ function findDocumentSnippet(text, pattern) {
   }
 
   const start = Math.max(0, match.index);
-  const end = Math.min(source.length, match.index + 280);
-  return source.slice(start, end).trim();
+  const clause = source.slice(start).split(/\s+[A-ZÁÉÍÓÚÑ]{4,}:\s/)[0];
+  return clause.length <= 360 ? clause : clause.slice(0, 360).replace(/\s+\S*$/, "") + "…";
 }
 
 function extractMoneyAmount(text) {
-  const match = String(text || "").match(/\$\s?[0-9\.]+(?:,[0-9]+)?/);
+  const match = String(text || "").match(/\$\s?\d+(?:\.\d{3})*(?:,\d+)?/);
   return match ? match[0].replace(/\s+/g, "") : "";
 }
 
@@ -738,7 +761,10 @@ function extractConversationFacts(message, history = [], documentContext = null)
 }
 
 function buildLaborConversationalAnswer(text, facts, shouldEscalate) {
-  if (facts.expectsDismissal && facts.hasNoDocuments) {
+  if (/solo (es )?(un )?rumor|sigo (yendo|asistiendo|trabajando)|voy a trabajar/.test(text) && !/me despidieron|me echaron/.test(text)) {
+    return "Si solo es un rumor y nadie te ha comunicado el término, sigue cumpliendo tu horario habitual. Si te dicen que no vuelvas, pide que te lo confirmen por escrito y guarda el mensaje. Si te impiden entrar, deja constancia de lo ocurrido y consulta cuanto antes a la Dirección del Trabajo.";
+  }
+  if (facts.expectsDismissal && (facts.hasNoDocuments || /desp[ie]dir|me echaran/.test(text))) {
     return [
       "Ya, ahí cambia el enfoque: todavía no estás revisando un finiquito, estás preparándote antes de que ocurra el despido.",
       "Por ahora no firmes nada apurado ni renuncies si no quieres renunciar. Guarda contrato, liquidaciones, mensajes, correos, turnos, comprobantes de pago y cualquier conversación donde te hayan anticipado el despido. Si te entregan carta, pide copia y revisa la causal antes de firmar cualquier finiquito conforme.",
@@ -1021,17 +1047,7 @@ async function extractTextFromPdfBuffer(buffer) {
     return parsed.replace(/\s+/g, " ").trim();
   }
 
-  const raw = buffer.toString("latin1");
-  const matches = raw.match(/\((?:\\.|[^\\)]){8,}\)/g) || [];
-  const text = matches
-    .map((item) => item.slice(1, -1))
-    .map((item) => item.replace(/\\\)/g, ")").replace(/\\\(/g, "(").replace(/\\n/g, " ").replace(/\\r/g, " "))
-    .join(" ")
-    .replace(/[^\x20-\x7E\u00C0-\u017F]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  return text.length > 80 ? text : "";
+  return "";
 }
 
 async function parsePdfText(buffer) {

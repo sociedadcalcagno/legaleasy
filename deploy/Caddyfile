@@ -1,0 +1,19 @@
+{$AI_DOMAIN} {
+    @chat {
+        method POST
+        path /api/chat
+        header Authorization "Bearer {$OLLAMA_TOKEN}"
+    }
+    handle @chat {
+        request_body {
+            max_size 8MB
+        }
+        reverse_proxy ollama:11434 {
+            header_up -Authorization
+            header_up Host localhost:11434
+        }
+    }
+    handle {
+        respond 404
+    }
+}

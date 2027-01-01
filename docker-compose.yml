@@ -6,8 +6,8 @@ services:
       - "3001:3001"
     environment:
       PORT: 3001
-      OLLAMA_URL: http://ollama:11434/api/generate
-      OLLAMA_MODEL: llama3.2:1b
+      OLLAMA_URL: http://ollama:11434/api/chat
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
     volumes:
       - legaleasy_data:/app/data
     depends_on:
@@ -24,7 +24,7 @@ services:
     restart: "no"
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["/bin/sh", "-c", "sleep 8 && ollama pull llama3.2:1b"]
+    entrypoint: ["/bin/sh", "-c", "sleep 8 && ollama pull ${OLLAMA_MODEL:-qwen2.5:7b}"]
     depends_on:
       - ollama
 

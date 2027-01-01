@@ -1,0 +1,27 @@
+name: legaleasy-ai
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_MAX_QUEUE: "4"
+    volumes:
+      - models:/root/.ollama
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      AI_DOMAIN: ${AI_DOMAIN:?Falta AI_DOMAIN}
+      OLLAMA_TOKEN: ${OLLAMA_TOKEN:?Falta OLLAMA_TOKEN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+    depends_on:
+      - ollama
+volumes:
+  models:
+  certs:

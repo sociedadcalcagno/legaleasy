@@ -607,7 +607,7 @@ async function sendMessage() {
     }
 
     addChatMessage("assistant", data.answer);
-    setAssistantStatus(data.provider === "local-engine" ? "Orientación guiada" : data.fallback ? "Orientación inicial" : "IA activa");
+    setAssistantStatus(data.provider === "ollama" ? "IA local" : data.provider === "local-engine" ? "Orientación guiada" : data.fallback ? "Orientación inicial" : "IA activa");
     conversationHistory.push({ role: "assistant", content: data.answer, service });
   } catch {
     await keepNaturalPace(startedAt);
