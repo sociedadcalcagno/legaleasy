@@ -267,7 +267,51 @@ function renderSuggestion(serviceKey, questionIndex) {
   highlightServiceCard(serviceKey);
 }
 
-function addChatMessage(role, text) {
+function appendDraftActions(article, draft) {
+  if (!draft?.body) return;
+  const actions = document.createElement("div");
+  actions.className = "draft-actions";
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Copiar escrito";
+  copy.setAttribute("aria-live", "polite");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(draft.body);
+      copy.textContent = "Copiado ✓";
+    } catch {
+      const field = document.createElement("textarea");
+      field.readOnly = true;
+      field.value = draft.body;
+      field.setAttribute("aria-label", "Texto del escrito para copiar");
+      actions.replaceChild(field, copy);
+      field.select();
+    }
+  });
+  const download = document.createElement("button");
+  download.type = "button";
+  download.textContent = "Descargar .txt";
+  download.addEventListener("click", () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["\uFEFF", draft.body], { type: "text/plain;charset=utf-8" }));
+    link.download = `LegalEasy - ${draft.title}.txt`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  });
+  actions.append(copy, download);
+  article.insertBefore(actions, article.querySelector("p"));
+}
+
+function revealMessage(container, article, draft) {
+  container.appendChild(article);
+  if (draft) {
+    container.scrollTop += article.getBoundingClientRect().top - container.getBoundingClientRect().top - 12;
+  } else {
+    container.scrollTop = container.scrollHeight;
+  }
+}
+
+function addChatMessage(role, text, draft) {
   const article = document.createElement("article");
   article.className = `chat-message ${role}`;
 
@@ -280,8 +324,8 @@ function addChatMessage(role, text) {
 
   article.appendChild(label);
   article.appendChild(paragraph);
-  chatLog.appendChild(article);
-  chatLog.scrollTop = chatLog.scrollHeight;
+  appendDraftActions(article, draft);
+  revealMessage(chatLog, article, draft);
 }
 
 function addChatQuickActions(actions) {
@@ -621,7 +665,7 @@ async function sendMessage() {
       return;
     }
 
-    addChatMessage("assistant", data.answer);
+    addChatMessage("assistant", data.answer, data.draft);
     setAssistantStatus(data.provider === "ollama" ? "IA local" : data.provider === "local-engine" ? "Orientación guiada" : data.fallback ? "Orientación inicial" : "IA activa");
     conversationHistory.push({ role: "assistant", content: data.answer, service });
   } catch {
@@ -848,7 +892,7 @@ function minimizeAgentWidget() {
   floatingAgentToggle.setAttribute("aria-expanded", "false");
 }
 
-function addWidgetMessage(role, text) {
+function addWidgetMessage(role, text, draft) {
   const article = document.createElement("article");
   article.className = `agent-widget-message ${role}`;
   const label = document.createElement("strong");
@@ -857,8 +901,8 @@ function addWidgetMessage(role, text) {
   paragraph.textContent = text;
   article.appendChild(label);
   article.appendChild(paragraph);
-  agentWidgetBody.appendChild(article);
-  agentWidgetBody.scrollTop = agentWidgetBody.scrollHeight;
+  appendDraftActions(article, draft);
+  revealMessage(agentWidgetBody, article, draft);
 }
 
 function addWidgetQuickActions(actions) {
@@ -1042,7 +1086,7 @@ async function sendWidgetMessage(message) {
     pendingMessage.remove();
     const detectedService = detectClientService(message, widgetDocumentContext);
     const answer = response.ok ? data.answer : buildClientFallbackAnswer(detectedService, message, widgetDocumentContext);
-    addWidgetMessage("assistant", answer);
+    addWidgetMessage("assistant", answer, data.draft);
     if (!response.ok) {
       addWidgetQuickActions(buildGuideActions(detectedService, Boolean(widgetDocumentContext?.name)));
     }

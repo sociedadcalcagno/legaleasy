@@ -4,6 +4,7 @@ const pdfParse = require("pdf-parse");
 const { ollamaConfig, askOllama } = require("../../lib/ollama");
 const { askGroq } = require("../../lib/groq");
 const { workerGuidance } = require("../../lib/worker-guidance");
+const { planResponse, genericDraft, draftResult } = require("../../lib/drafts");
 const { cesantiaTurns, eligibility, cesantiaFallback, validCesantiaAnswer } = require("../../lib/cesantia");
 const { buildKnowledgeContext, detectEscalation, getLegalArea } = require("./legal-knowledge");
 
@@ -59,11 +60,13 @@ exports.handler = async (event) => {
     const documentContext = await enrichDocumentContext(normalizeDocument(body.document));
     const history = Array.isArray(body.history) ? body.history.slice(-10)
       .filter(item => ["user", "assistant"].includes(item?.role) && typeof item.content === "string")
-      .map(item => ({ role: item.role, content: cleanText(item.content, 1500) })) : [];
+      .map(item => ({ role: item.role, content: item.content.replace(/\s+/g, " ").trim().slice(-2000) })) : [];
     const requestedService = cleanText(body.service, 80);
     const text = normalizeLoose(message);
     const previous = history.filter(m => m.role === "user").map(m => normalizeLoose(m.content));
-    const worker = workerGuidance(text, previous);
+    const last = history.at(-1);
+    const plan = planResponse(text, previous, last?.role === "assistant" ? normalizeLoose(last.content) : "", Boolean(documentContext));
+    const worker = plan.worker || workerGuidance(text, previous);
     const turns = cesantiaTurns(text, worker ? [] : previous);
     const cesantia = turns.length > 0;
     const detectedService = cesantia || worker ? "laboral" : detectService(message, documentContext, history);
@@ -75,6 +78,18 @@ exports.handler = async (event) => {
 
     if (!servicePrompts[service]) {
       return json(400, { error: "Servicio no válido" });
+    }
+
+    if (plan.local) return json(200, { service: "laboral", provider: "local-engine", ...plan.local });
+    if (plan.draft) {
+      const provider = mode === "groq" ? askGroq : askOllama;
+      const result = await provider({ service, message, history, documentContext, worker, cesantia, draft: plan.draft });
+      if (result && result.answer.length >= 100 && result.answer.includes("\n") && !result.answer.endsWith("?")) {
+        const note = plan.draft.judicial ? "Minuta para revisión profesional. No reemplaza una presentación judicial." :
+          "Revisa el contenido y los requisitos del destinatario antes de usarlo. No se ha enviado nada.";
+        return json(200, { service, provider: result.provider, ...draftResult({ title: plan.draft.title, body: result.answer, note }) });
+      }
+      return json(200, { service, provider: "local-guide", fallback: true, ...genericDraft(plan.draft) });
     }
 
     const onlySocial = /^(hola|holi|buenas|buen dia|buenos dias|buenas tardes|buenas noches|aloo?|hello|hi|gracias|muchas gracias|vale|ok gracias|perfecto gracias|bkn gracias|chao|chau|adios|hasta luego|nos vemos)( como estas| por todo)?$/.test(text);
