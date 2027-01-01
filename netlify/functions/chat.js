@@ -2,6 +2,7 @@ const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
 const pdfParse = require("pdf-parse");
 const { ollamaConfig, askOllama } = require("../../lib/ollama");
+const { askGroq } = require("../../lib/groq");
 const { buildKnowledgeContext, detectEscalation, getLegalArea } = require("./legal-knowledge");
 
 const serviceLabels = {
@@ -29,12 +30,15 @@ const servicePrompts = {
 };
 
 exports.handler = async (event) => {
+  const groqConfigured = Boolean(process.env.GROQ_API_KEY?.trim());
+  const mode = process.env.CHAT_MODE || (groqConfigured ? "groq" : "ollama");
   if (event.httpMethod === "GET") {
     return json(200, {
       ok: true,
       service: "LegalEasy chat API",
       method: "POST",
-      mode: process.env.CHAT_MODE === "legacy" ? "legacy" : "ollama",
+      mode,
+      groqConfigured,
       ollamaConfigured: Boolean(ollamaConfig()),
       openaiModel: OPENAI_MODEL,
       geminiModel: GEMINI_MODEL,
@@ -74,12 +78,13 @@ exports.handler = async (event) => {
     }
 
     const shouldEscalate = detectEscalation(`${message} ${documentContext?.name || ""} ${documentContext?.text || ""}`);
-    if (process.env.CHAT_MODE !== "legacy") {
+    if (mode !== "legacy") {
       if (!documentContext && /documento|archivo|contrato|pdf/.test(text) &&
           /pasarte|adjuntar|subir|enviarte|te mando|lo ?revisas|te puedo mandar/.test(text)) {
         return json(200, { service, provider: "local-engine", answer: "Claro, adjúntalo aquí y dime qué te preocupa. Si prefieres, puedes ocultar los datos personales o pegar solo la parte que quieres revisar." });
       }
-      const result = await askOllama({ service, message, history, documentContext, shouldEscalate });
+      const provider = mode === "groq" ? askGroq : askOllama;
+      const result = await provider({ service, message, history, documentContext, shouldEscalate });
       if (result) return json(200, { service, ...result });
 
       let answer;

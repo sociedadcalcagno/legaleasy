@@ -650,9 +650,9 @@ documentUpload.addEventListener("change", async () => {
       readable: false
     };
     const isImage = ["jpg", "jpeg", "png", "webp"].includes(extension);
-    documentPreview.innerHTML = `<strong>${file.name}</strong><span>${isImage ? "Imagen recibida. El agente intentara leerla con OCR visual al enviar tu pregunta." : "Documento recibido. Intentare extraer texto desde el servidor al enviar tu pregunta."}</span>`;
+    documentPreview.textContent = `${file.name} · Archivo adjunto`;
     setAssistantStatus("Documento recibido");
-    addChatMessage("assistant", `Recibi ${file.name}. ${isImage ? "Escribe que necesitas revisar y tratare de identificar el tipo de documento y texto visible." : "Escribe tu pregunta y revisare el documento con el mejor metodo disponible localmente."}`);
+    addChatMessage("assistant", uploadPrompt(file.name, isImage));
     return;
   }
 
@@ -677,6 +677,10 @@ documentUpload.addEventListener("change", async () => {
   setAssistantStatus("Documento listo");
   addChatMessage("assistant", `Documento cargado: ${file.name}. Ahora preguntame que quieres revisar, resumir o detectar.`);
 });
+
+function uploadPrompt(name, isImage) {
+  return `Recibí ${name}. ${isImage ? "Para revisar una imagen en el chat, copia el texto que te interesa. También puedes enviarla al equipo." : "¿Qué te gustaría revisar? Si no puedo extraer el texto, te lo diré."}`;
+}
 
 function readFileAsBase64(file) {
   return new Promise((resolve, reject) => {
@@ -978,8 +982,8 @@ async function loadWidgetDocument(file) {
       readable: false
     };
     const isImage = ["jpg", "jpeg", "png", "webp"].includes(extension);
-    agentWidgetFileStatus.textContent = `${file.name} recibido. ${isImage ? "Intentare leerla con OCR visual al consultar." : "Intentare extraer texto al consultar."}`;
-    addWidgetMessage("assistant", `Recibi ${file.name}. ${isImage ? "Escribe que necesitas revisar y tratare de identificar el documento y texto visible." : "Escribe que quieres revisar y detectare el area legal automaticamente."}`);
+    agentWidgetFileStatus.textContent = `${file.name} · Archivo adjunto`;
+    addWidgetMessage("assistant", uploadPrompt(file.name, isImage));
     return;
   }
 
