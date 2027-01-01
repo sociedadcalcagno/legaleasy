@@ -5,8 +5,8 @@ exports.handler = async (event) => {
 
   const body = parseBody(event.body);
   const id = `LE-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-  const toEmail = process.env.LEADS_TO_EMAIL || "sociedadcalcagno@gmail.com";
-  const fromEmail = process.env.LEADS_FROM_EMAIL || "LegalEasy <onboarding@resend.dev>";
+  const toEmail = "contacto@arkodata.cl";
+  const fromEmail = `LegalEasy <${toEmail}>`;
 
   const userEmail = cleanText(body.email, 180);
   if (!cleanText(body.name, 120) || !isValidEmail(userEmail) || !cleanText(body.message, 3000)) {
@@ -14,14 +14,15 @@ exports.handler = async (event) => {
   }
 
   const emailResult = await sendLeadEmail({ id, body, toEmail, fromEmail });
+  if (!emailResult.ok) {
+    return json(502, { ok: false, delivery: "failed", error: `No se pudo enviar el caso. Escríbenos a ${toEmail}.` });
+  }
 
   return json(201, {
     ok: true,
     id,
-    delivery: emailResult.ok ? "email" : "stored-without-email",
-    note: emailResult.ok
-      ? `Caso enviado por correo a ${toEmail} con copia a ${userEmail}.`
-      : "Caso recibido, pero no se pudo enviar correo. Revisa RESEND_API_KEY en Netlify."
+    delivery: "email",
+    note: `Caso enviado por correo a ${toEmail} con copia a ${userEmail}.`
   });
 };
 

@@ -574,7 +574,7 @@ function openLeadEmailFallback(payload) {
     `Caso: ${payload.message}`
   ].filter(Boolean).join("\n");
 
-  window.location.href = `mailto:sociedadcalcagno@gmail.com?subject=${encodeURIComponent("Nuevo caso LegalEasy")}&body=${encodeURIComponent(text)}`;
+  window.location.href = `mailto:contacto@arkodata.cl?subject=${encodeURIComponent("Nuevo caso LegalEasy")}&body=${encodeURIComponent(text)}`;
 }
 
 async function sendMessage() {
@@ -961,6 +961,12 @@ async function submitLead(event) {
     });
     const data = await readJsonSafe(response);
 
+    if (data.delivery === "failed" || data.delivery === "stored-without-email") {
+      leadSubmitButton.disabled = false;
+      leadStatus.textContent = "No se pudo enviar el caso automáticamente. Envía el correo a contacto@arkodata.cl y agrega los adjuntos manualmente.";
+      openLeadEmailFallback(payload);
+      return;
+    }
     if (!response.ok) {
       storePendingLead(payload);
       openLeadEmailFallback(payload);
