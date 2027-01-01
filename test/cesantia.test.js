@@ -24,10 +24,15 @@ test("AFC: mantiene el tema, respalda una renuncia y distingue el cambio de cons
   assert.match(first.answer, /afc\.cl/);
   process.env.GROQ_API_KEY = "test";
   const second = await ask("renuncie, igual puedo?");
-  assert.match(second.answer, /incluso si renunciaste/);
+  assert.match(second.answer, /renuncia voluntaria no impide/);
+  const fixed = await ask("era a plazo fijo y tengo 6 cotizaciones pagadas, sin finiquito");
+  assert.match(fixed.answer, /5 cotizaciones/);
+  assert.match(fixed.answer, /cumples ese mínimo/);
+  assert.match(fixed.answer, /comprobante de entrega/);
+  await ask("¿Cómo reviso mi saldo en la AFC?");
   assert.match(system, /24 meses/);
   delete process.env.GROQ_API_KEY;
   assert.match((await ask("y sin finiquito?")).answer, /comprobante de entrega/);
-  assert.match((await ask("y el solidario?")).answer, /Bolsa Nacional de Empleo/);
+  assert.match((await ask("y el solidario?")).answer, /no corresponde/);
   assert.doesNotMatch((await ask("quiero registrar mi marca")).answer, /cesantía|afc\.cl/i);
 });

@@ -3,7 +3,7 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
 const pdfParse = require("pdf-parse");
 const { ollamaConfig, askOllama } = require("../../lib/ollama");
 const { askGroq } = require("../../lib/groq");
-const { isCesantia, cesantiaFallback, validCesantiaAnswer } = require("../../lib/cesantia");
+const { cesantiaTurns, eligibility, cesantiaFallback, validCesantiaAnswer } = require("../../lib/cesantia");
 const { buildKnowledgeContext, detectEscalation, getLegalArea } = require("./legal-knowledge");
 
 const serviceLabels = {
@@ -61,7 +61,8 @@ exports.handler = async (event) => {
       .map(item => ({ role: item.role, content: cleanText(item.content, 1500) })) : [];
     const requestedService = cleanText(body.service, 80);
     const text = normalizeLoose(message);
-    const cesantia = isCesantia(text, history.filter(m => m.role === "user").map(m => normalizeLoose(m.content)));
+    const turns = cesantiaTurns(text, history.filter(m => m.role === "user").map(m => normalizeLoose(m.content)));
+    const cesantia = turns.length > 0;
     const detectedService = cesantia ? "laboral" : detectService(message, documentContext, history);
     const service = cesantia || requestedService === "auto" ? detectedService : chooseService(requestedService, detectedService, message, documentContext);
 
@@ -80,6 +81,8 @@ exports.handler = async (event) => {
     }
 
     const shouldEscalate = detectEscalation(`${message} ${documentContext?.name || ""} ${documentContext?.text || ""}`);
+    const cic = !documentContext && eligibility(turns);
+    if (cic) return json(200, { service, provider: "local-engine", answer: cic });
     if (!documentContext && /sueldo base/.test(text) && /liquido/.test(text) && /diferencia|es lo mismo/.test(text)) {
       return json(200, { service: "laboral", provider: "local-engine", answer: "El sueldo base es la parte fija que pactaste en el contrato. El bruto puede ser mayor porque puede incluir bonos, comisiones y horas extra. El líquido es lo que recibes tras aplicar los descuentos al total de haberes.\n\nPor ejemplo, si tu base es $700.000 y ese mes ganas $100.000 en comisiones, sumas $800.000 antes de descuentos. Para saber cuánto recibirás hay que mirar los demás haberes y descuentos de la liquidación." });
     }
