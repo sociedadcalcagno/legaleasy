@@ -44,10 +44,11 @@ test("Ante cuota agotada usa fuentes por tema y no arrastra la última respuesta
     return new Response(null, { status: 429 });
   });
   const ask = chat();
-  assert.match(await ask("No me aparecen cotizaciones en la AFP"), /certificado de cotizaciones/);
+  assert.match(await ask("¿Cómo reviso mis cotizaciones en la AFP?"), /certificado de cotizaciones/);
   assert.match(system, /Consulta de Deuda Previsional/);
-  assert.match(await ask("¿Fonasa cubre una consulta privada?"), /Libre Elección/);
+  assert.match(await ask("¿Qué cubre Fonasa?"), /Libre Elección/);
   assert.doesNotMatch(system, /Consulta de Deuda Previsional/);
+  assert.match(await ask("¿Y el copago cero en una consulta privada?"), /cobertura parcial/);
   assert.match(await ask("Mi isapre no cubre una operación, dónde reclamo"), /Superintendencia de Salud/);
   assert.match(await ask("¿Desde cuándo pagan una licencia médica de 7 días?"), /4 días de subsidio/);
   assert.match(await ask("¿Cuánto pagan por licencia de 11 días?"), /11 días de subsidio/);
