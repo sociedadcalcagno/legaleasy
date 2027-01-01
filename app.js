@@ -557,12 +557,6 @@ function detectClientService(message, documentData = null) {
   return bestService;
 }
 
-function storePendingLead(payload) {
-  const pendingLeads = JSON.parse(localStorage.getItem("legaleasyPendingLeads") || "[]");
-  pendingLeads.push({ ...payload, createdAt: new Date().toISOString() });
-  localStorage.setItem("legaleasyPendingLeads", JSON.stringify(pendingLeads.slice(-20)));
-}
-
 function openLeadEmailFallback(payload) {
   const text = [
     "Hola LegalEasy, quiero derivar este caso a un asistente.",
@@ -913,7 +907,55 @@ function buildLeadSummary(source) {
   };
 }
 
+const leadResult = document.querySelector("#lead-result");
+const resultDone = document.querySelector("#lead-result-done");
+const resultManual = document.querySelector("#lead-result-manual");
+let leadOpener;
+
+function showLeadResult(state, payload, data = {}) {
+  const sent = state === "sent";
+  const sending = state === "sending";
+  const states = {
+    sending: ["Enviando tu consulta…", "Espera un momento mientras confirmamos el envío.", "M12 3a9 9 0 1 1-9 9"],
+    sent: ["Correo enviado", `Enviamos tu consulta con copia a ${payload.email}. ${payload.wantsAppointment ? "La cita queda pendiente de confirmación." : "Si no ves la copia, revisa el correo no deseado."}`, "M5 12l4 4L20 5"],
+    failed: ["El correo no se envió", "Tu consulta sigue en el formulario. Puedes volver a intentarlo o abrir tu aplicación de correo y enviarla manualmente.", "M12 5v9m0 5h.01"],
+    unknown: ["No pudimos confirmar el envío", "Revisa si recibiste la copia antes de volver a enviar tu consulta para evitar duplicados.", "M12 4a8 8 0 1 0 .01 0M12 8v4l3 2"]
+  };
+  const [title, detail, path] = states[state];
+  leadResult.dataset.state = state;
+  document.querySelector("#result-mark").setAttribute("d", path);
+  const heading = document.querySelector("#lead-result-title");
+  heading.textContent = title;
+  document.querySelector("#lead-result-detail").textContent = detail +
+    (!sent && !sending && payload.documentName ? " Si usas tu correo, vuelve a adjuntar el archivo." : "");
+  const topic = serviceData[payload.service]?.title || "Consulta LegalEasy";
+  document.querySelector("#lead-result-service").textContent = payload.wantsAppointment ? `Solicitud de cita · ${topic}` : topic;
+  document.querySelector("#lead-result-reference").textContent = sent && data.id ? `N.º de caso: ${data.id}` : "";
+  resultDone.hidden = sending;
+  resultDone.textContent = sent ? "Entendido" : "Volver al formulario";
+  resultManual.hidden = sending || sent;
+  resultManual.onclick = resultManual.hidden ? null : () => openLeadEmailFallback(payload);
+  if (!leadResult.open) leadResult.showModal();
+  heading.focus();
+}
+
+resultDone.addEventListener("click", () => leadResult.close());
+leadResult.addEventListener("cancel", event => {
+  if (leadResult.dataset.state === "sending") event.preventDefault();
+});
+leadResult.addEventListener("close", () => {
+  resultManual.onclick = null;
+  leadSubmitButton.disabled = false;
+  if (leadResult.dataset.state === "sent") {
+    leadForm.reset();
+    closeLeadModal();
+  } else {
+    leadSubmitButton.focus();
+  }
+});
+
 function openLeadModal(source = "assistant", wantsAppointment = false) {
+  leadOpener = document.activeElement;
   leadContext = buildLeadSummary(source);
   leadMessage.value = leadContext.message;
   leadWantsAppointment.checked = wantsAppointment;
@@ -925,12 +967,14 @@ function openLeadModal(source = "assistant", wantsAppointment = false) {
 }
 
 function closeLeadModal() {
+  leadOpener?.focus({ preventScroll: true });
   leadModal.classList.remove("is-open");
   leadModal.setAttribute("aria-hidden", "true");
 }
 
 async function submitLead(event) {
   event.preventDefault();
+  if (leadSubmitButton.disabled) return;
   const name = leadName.value.trim();
   const email = leadEmail.value.trim();
   const phone = leadPhone.value.trim();
@@ -942,58 +986,35 @@ async function submitLead(event) {
   }
 
   leadSubmitButton.disabled = true;
-  leadStatus.textContent = "Enviando caso...";
-
+  leadStatus.textContent = "";
+  const payload = {
+    ...leadContext, name, email, phone, message,
+    wantsAppointment: leadWantsAppointment.checked,
+    appointmentPreference: leadAppointmentPreference.value.trim()
+  };
+  showLeadResult("sending", payload);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const payload = {
-      ...leadContext,
-      name,
-      email,
-      phone,
-      message,
-      wantsAppointment: leadWantsAppointment.checked,
-      appointmentPreference: leadAppointmentPreference.value.trim()
-    };
     const response = await fetch("/api/leads", {
       method: "POST",
+      signal: controller.signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
     const data = await readJsonSafe(response);
 
-    if (data.delivery === "failed" || data.delivery === "stored-without-email") {
-      leadSubmitButton.disabled = false;
-      leadStatus.textContent = "No se pudo enviar el caso automáticamente. Envía el correo a contacto@arkodata.cl y agrega los adjuntos manualmente.";
-      openLeadEmailFallback(payload);
-      return;
+    if (response.ok && data.ok && data.delivery === "email") {
+      showLeadResult("sent", payload, data);
+    } else if (["failed", "stored-without-email", "stored-local"].includes(data.delivery) || [400, 413].includes(response.status)) {
+      showLeadResult("failed", payload);
+    } else {
+      showLeadResult("unknown", payload);
     }
-    if (!response.ok) {
-      storePendingLead(payload);
-      openLeadEmailFallback(payload);
-      leadStatus.textContent = "No hay API activa en este dominio. Guardé el caso en este navegador y abrí un correo para enviarlo al equipo.";
-      setTimeout(closeLeadModal, 2600);
-      return;
-    }
-
-    leadStatus.textContent = data.delivery === "email"
-      ? `Caso recibido (${data.id}). Enviamos los antecedentes al equipo LegalEasy y una copia a tu correo.`
-      : `Caso recibido (${data.id}). Revisa la configuración de correo para notificar al equipo.`;
-    leadForm.reset();
-    setTimeout(closeLeadModal, 1800);
   } catch {
-    const payload = {
-      ...leadContext,
-      name,
-      email,
-      phone,
-      message,
-      wantsAppointment: leadWantsAppointment.checked,
-      appointmentPreference: leadAppointmentPreference.value.trim()
-    };
-    storePendingLead(payload);
-    openLeadEmailFallback(payload);
-    leadStatus.textContent = "No hay API activa en este dominio. Guardé el caso en este navegador y abrí un correo para enviarlo al equipo.";
-    setTimeout(closeLeadModal, 2600);
+    showLeadResult("unknown", payload);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

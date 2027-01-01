@@ -15,6 +15,9 @@ exports.handler = async (event) => {
 
   const emailResult = await sendLeadEmail({ id, body, toEmail, fromEmail });
   if (!emailResult.ok) {
+    if (emailResult.reason === "unknown") {
+      return json(502, { ok: false, delivery: "unknown", error: "No se pudo confirmar el envío." });
+    }
     return json(502, { ok: false, delivery: "failed", error: `No se pudo enviar el caso. Escríbenos a ${toEmail}.` });
   }
 
@@ -58,13 +61,13 @@ async function sendLeadEmail({ id, body, toEmail, fromEmail }) {
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       console.error("Resend error", { status: response.status, message: data?.message || data?.error || "Sin detalle" });
-      return { ok: false, reason: "resend_error" };
+      return { ok: false, reason: response.status >= 500 ? "unknown" : "resend_error" };
     }
 
     return { ok: true };
   } catch (error) {
     console.error("Resend fetch error", error);
-    return { ok: false, reason: "resend_fetch_error" };
+    return { ok: false, reason: "unknown" };
   }
 }
 

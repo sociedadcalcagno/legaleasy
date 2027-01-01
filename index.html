@@ -501,6 +501,24 @@
       </div>
     </form>
   </div>
+  <dialog id="lead-result" aria-labelledby="lead-result-title" aria-describedby="lead-result-detail">
+    <div class="result-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path id="result-mark"></path>
+      </svg>
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+      <h2 id="lead-result-title" tabindex="-1"></h2>
+      <p id="lead-result-detail"></p>
+    </div>
+    <div class="result-receipt">
+      <strong id="lead-result-service"></strong>
+      <span>Para: contacto@arkodata.cl</span>
+      <span id="lead-result-reference"></span>
+    </div>
+    <button type="button" id="lead-result-done" class="button primary">Entendido</button>
+    <button type="button" id="lead-result-manual" class="button secondary">Abrir mi correo</button>
+  </dialog>
   <script src="app.js"></script>
 </body>
 </html>
