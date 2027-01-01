@@ -15,6 +15,9 @@ const dataDir = path.join(rootDir, "data");
 const leadsPath = path.join(dataDir, "leads.jsonl");
 
 const mimeTypes = {
+  ".mp4": "video/mp4",
+  ".jpg": "image/jpeg",
+  ".vtt": "text/vtt; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",

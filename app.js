@@ -800,6 +800,21 @@ window.visualViewport?.addEventListener("resize", fitAgentWidget);
 window.visualViewport?.addEventListener("scroll", fitAgentWidget);
 agentWidgetInput.addEventListener("input", resizeComposer);
 
+document.querySelector("#hero-chat").addEventListener("click", openAgentWidget);
+const demoVideo = document.querySelector(".demo video");
+const demoPlay = document.querySelector("#demo-play");
+demoVideo.controls = false;
+demoPlay.hidden = false;
+demoPlay.addEventListener("click", () => {
+  demoPlay.hidden = true;
+  demoVideo.controls = true;
+  demoVideo.focus({ preventScroll: true });
+  demoVideo.play().catch(() => { demoVideo.focus({ preventScroll: true }); });
+});
+demoVideo.addEventListener("playing", () => {
+  demoVideo.scrollIntoView({ block: "center", behavior: "instant" });
+}, { once: true });
+
 function openAgentWidget() {
   agentWidget.classList.add("is-open");
   agentWidget.setAttribute("aria-hidden", "false");

@@ -74,26 +74,25 @@
     <div class="hero-content container">
       <div class="hero-copy">
         <div class="hero-kicker-row">
-          <span class="eyebrow">Asistencia legal clara y moderna</span>
+          <span class="eyebrow">Orientación legal</span>
           <div class="developer-pill">
             <img src="assets/images/ArkoData-logo.png" alt="ArkoData" class="arkodata-mini-logo">
-            <span>Desarrollado por <strong>ArkoData</strong></span>
+            <span>Por <strong>ArkoData</strong></span>
           </div>
         </div>
         <h1>Haz tus trámites legales con menos <span>vueltas y más confianza</span></h1>
         <p>
-          Ayudamos a personas y negocios a resolver consultas, documentos y procesos
-          legales de forma simple, eficiente y digital.
+          Pregunta por tus trámites, revisa un contrato o pide apoyo al equipo desde tu celular.
         </p>
         <div class="hero-actions">
-          <a class="button primary" href="#contacto">Solicitar asesoría</a>
+          <button class="button primary" type="button" id="hero-chat" aria-controls="agent-widget">Consultar al agente</button>
           <a class="button secondary" href="#servicios">Ver servicios</a>
         </div>
         <div class="hero-benefits">
           <article>
             <span class="benefit-icon">♢</span>
             <strong>Confidencialidad</strong>
-            <small>100% protegida</small>
+            <small>Oculta datos sensibles</small>
           </article>
           <article>
             <span class="benefit-icon">◷</span>
@@ -108,28 +107,18 @@
         </div>
       </div>
 
-      <div class="hero-visual" aria-hidden="true">
-        <div class="visual-glow"></div>
-        <div class="legal-scale">
-          <svg viewBox="0 0 220 220">
-            <path d="M110 28v142"></path>
-            <path d="M72 170h76"></path>
-            <path d="M92 194h36"></path>
-            <path d="M46 68h128"></path>
-            <path d="M66 68l-30 56h60L66 68z"></path>
-            <path d="M154 68l-30 56h60L154 68z"></path>
-            <path d="M30 124h72"></path>
-            <path d="M118 124h72"></path>
-          </svg>
+      <figure class="demo">
+        <div class="demo-player">
+        <video controls playsinline preload="none" width="1280" height="720"
+          poster="assets/demo.jpg" src="assets/legaleasy.mp4" aria-label="Cómo revisar un contrato con LegalEasy">
+          <track kind="captions" srclang="es" label="Español" src="assets/demo.vtt">
+        </video>
+        <button type="button" id="demo-play" hidden aria-label="Reproducir video de 44 segundos sobre LegalEasy">
+          <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path fill="currentColor" d="M6 3L21 12L6 21Z"/></svg>
+        </button>
         </div>
-        <div class="legal-books"><span></span><span></span><span></span></div>
-        <div class="legal-document">
-          <img src="assets/images/legaleasy.png" alt="">
-          <i></i><i></i><i></i><i></i>
-          <b>✓</b>
-        </div>
-        <div class="legal-seal">LE</div>
-      </div>
+        <figcaption>Cómo funciona LegalEasy <span>0:44</span></figcaption>
+      </figure>
     </div>
 
     <div class="hero-feature-strip container">
