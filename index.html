@@ -253,7 +253,7 @@
           <span class="eyebrow">Asistente</span>
           <h2>Agente LegalEasy para orientar, ordenar y explicar documentos</h2>
           <p>
-            Selecciona un servicio, sube un documento compatible y haz una pregunta.
+            Cuéntame tu caso con tus palabras. Si tienes un documento, puedes adjuntarlo.
             El agente responde en lenguaje simple, con enfoque práctico y sin reemplazar
             asesoría legal personalizada.
           </p>
@@ -269,7 +269,7 @@
               </div>
             </div>
 
-            <label for="service-select">Selecciona un servicio</label>
+            <label for="service-select">Servicio de la consulta</label>
             <select id="service-select">
               <option value="consultas-legales">Consultas legales</option>
               <option value="revision-contratos">Revisión de contratos</option>
@@ -284,21 +284,22 @@
 
             <div class="assistant-questions" id="assistant-questions"></div>
 
-            <label for="document-upload">Subir documento para analizar</label>
+            <label for="assistant-message" id="assistant-prompt">¿Qué te gustaría aclarar?</label>
+            <textarea id="assistant-message" rows="3" enterkeyhint="send" aria-describedby="assistant-privacy" placeholder="Ejemplo: quiero revisar un contrato de arriendo antes de firmarlo, ¿qué debería mirar primero?"></textarea>
+            <button class="button primary" id="assistant-send-button" type="button">Enviar mensaje</button>
+            <small id="assistant-privacy">La consulta y el texto extraído pueden procesarse con Groq. Oculta los datos personales innecesarios.</small>
+
+            <label for="document-upload">Adjuntar documento (opcional)</label>
             <div class="upload-box">
               <input id="document-upload" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
               <div>
                 <strong>Adjunta texto, contrato o minuta</strong>
-                <span>Para revisar el texto, usa un PDF con texto seleccionable o un TXT. También puedes adjuntar imágenes y documentos para el equipo. La consulta y el texto extraído pueden procesarse con Groq. Oculta los datos personales innecesarios.</span>
+                <span>Para revisar el texto, usa un PDF con texto seleccionable o un TXT. También puedes adjuntar imágenes y documentos para el equipo.</span>
               </div>
             </div>
             <div class="document-preview" id="document-preview">
               <span>Sin documento cargado</span>
             </div>
-
-            <label for="assistant-message">Haz tu pregunta</label>
-            <textarea id="assistant-message" rows="3" enterkeyhint="send" placeholder="Ejemplo: quiero revisar un contrato de arriendo antes de firmarlo, ¿qué debería mirar primero?"></textarea>
-            <button class="button primary" id="assistant-send-button" type="button">Enviar mensaje</button>
 
             <div class="assistant-actions">
               <button class="button secondary" id="assistant-use-question-button" type="button">
@@ -324,9 +325,7 @@
             <div class="chat-log" id="chat-log">
               <article class="chat-message assistant">
                 <span class="chat-role">LegalEasy</span>
-                <p>
-                  Selecciona un servicio, sube un documento si lo tienes y escríbeme tu duda. Te responderé en pasos claros, destacando riesgos, documentos útiles y siguientes acciones.
-                </p>
+                <p id="assistant-welcome">Cuéntame qué pasó y qué necesitas resolver. Si tienes un documento, puedes adjuntarlo.</p>
               </article>
             </div>
           </div>

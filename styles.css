@@ -691,6 +691,13 @@ a {
   resize: vertical;
 }
 
+#assistant-privacy {
+  display: block;
+  margin: 0.75rem 0 1.25rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
 #assistant-send-button {
   width: 100%;
   margin-top: 0.5rem;

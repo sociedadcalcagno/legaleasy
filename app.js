@@ -1,9 +1,11 @@
 const serviceData = {
   "consultas-legales": {
     title: "Consultas legales",
+    prompt: "¿Qué te gustaría aclarar?",
+    welcome: "Cuéntame qué pasó y qué necesitas resolver. Si tienes un documento, puedes adjuntarlo.",
     questions: [
       {
-        label: "Que incluye una consulta legal?",
+        label: "¿Qué incluye una consulta legal?",
         answer: "Una consulta legal sirve para entender tu situacion antes de actuar. El objetivo es darte claridad inicial, no llenarte de tecnicismos.",
         points: [
           "Escuchamos el caso y ordenamos los hechos importantes.",
@@ -12,7 +14,7 @@ const serviceData = {
         ]
       },
       {
-        label: "En que casos me sirve?",
+        label: "¿En qué casos me sirve?",
         answer: "Suele servir cuando no sabes si reclamar, responder, firmar, negociar o iniciar un tramite.",
         points: [
           "Problemas con contratos, pagos o deudas.",
@@ -21,7 +23,7 @@ const serviceData = {
         ]
       },
       {
-        label: "Que debo llevar a la consulta?",
+        label: "¿Qué debo llevar a la consulta?",
         answer: "Mientras mas claro llegue el contexto, mejor puede orientarte el servicio desde el primer contacto.",
         points: [
           "Resumen breve de lo ocurrido.",
@@ -32,10 +34,12 @@ const serviceData = {
     ]
   },
   "revision-contratos": {
-    title: "Revision de contratos",
+    title: "Revisión de contratos",
+    prompt: "¿Qué parte del contrato te preocupa?",
+    welcome: "¿Estás por firmar o ya firmaste? Puedes adjuntar el contrato o copiar la cláusula que quieras revisar.",
     questions: [
       {
-        label: "Que revisan en un contrato?",
+        label: "¿Qué debería revisar antes de firmar mi contrato?",
         answer: "Se revisa si el contrato realmente te protege y si lo que firmas coincide con lo que te prometieron.",
         points: [
           "Obligaciones, plazos y causales de incumplimiento.",
@@ -44,7 +48,7 @@ const serviceData = {
         ]
       },
       {
-        label: "Sirve antes de firmar?",
+        label: "¿Cómo sé si una cláusula me perjudica?",
         answer: "Si, idealmente se hace antes de firmar. Ahi es donde mas valor aporta porque todavia puedes negociar.",
         points: [
           "Evita aceptar obligaciones desproporcionadas.",
@@ -56,9 +60,11 @@ const serviceData = {
   },
   "apoyo-pymes": {
     title: "Apoyo a pymes",
+    prompt: "¿Qué necesitas resolver en tu negocio?",
+    welcome: "Cuéntame si tu duda tiene que ver con un cliente, un proveedor o la gestión de tu pyme. ¿Qué pasó?",
     questions: [
       {
-        label: "Como ayuda a una pyme?",
+        label: "¿Cómo cobro una factura que ya venció?",
         answer: "Ayuda a ordenar la parte legal del negocio para que opere con menos riesgo y mas claridad.",
         points: [
           "Documentos comerciales y relaciones con clientes o proveedores.",
@@ -67,7 +73,7 @@ const serviceData = {
         ]
       },
       {
-        label: "Es solo para empresas grandes?",
+        label: "¿Qué debería acordar con un proveedor?",
         answer: "No. De hecho, suele ser muy util para negocios pequenos que todavia no tienen soporte legal constante.",
         points: [
           "Emprendimientos en crecimiento.",
@@ -78,10 +84,12 @@ const serviceData = {
     ]
   },
   "constitucion-empresas": {
-    title: "Constitucion de empresas",
+    title: "Constitución de empresas",
+    prompt: "¿Qué empresa quieres crear?",
+    welcome: "¿A qué se dedicará tu empresa? Cuéntame si emprendes por tu cuenta o con socios para comparar opciones.",
     questions: [
       {
-        label: "Que resuelve este servicio?",
+        label: "¿Qué necesito para constituir una empresa en Chile?",
         answer: "Acompana el inicio formal de una actividad para que arranque con una base documental y legal mas ordenada.",
         points: [
           "Definicion inicial de estructura o modalidad.",
@@ -93,9 +101,11 @@ const serviceData = {
   },
   "documentos-escritos": {
     title: "Documentos y escritos",
+    prompt: "¿Qué documento quieres redactar o revisar?",
+    welcome: "¿Necesitas preparar una carta, una solicitud o un poder? Dime a quién va dirigido y qué quieres conseguir. Si ya tienes un borrador, puedes adjuntarlo.",
     questions: [
       {
-        label: "Que tipo de documentos pueden preparar?",
+        label: "¿Cómo redacto una carta para solicitar la devolución de un pago?",
         answer: "Sirve para redactar o corregir documentos legales de uso frecuente con lenguaje claro y enfoque practico.",
         points: [
           "Cartas formales y solicitudes.",
@@ -107,9 +117,11 @@ const serviceData = {
   },
   "reclamaciones-defensa": {
     title: "Reclamaciones y defensa",
+    prompt: "¿Quieres presentar un reclamo o responder uno?",
+    welcome: "Cuéntame qué pasó y qué respuesta esperas. Si recibiste una notificación, dime cuándo llegó y si indica un plazo.",
     questions: [
       {
-        label: "Que pasa si me reclaman algo?",
+        label: "¿Cómo respondo a un reclamo que recibí?",
         answer: "Lo primero es revisar el reclamo y responder con criterio, sin improvisar ni ignorarlo si tiene impacto legal.",
         points: [
           "Analisis del documento o intimacion recibida.",
@@ -121,9 +133,11 @@ const serviceData = {
   },
   laboral: {
     title: "Laboral",
+    prompt: "¿Qué pasó en tu trabajo?",
+    welcome: "Podemos revisar tu contrato, remuneraciones, vacaciones o finiquito. Cuéntame qué ocurrió y qué necesitas aclarar.",
     questions: [
       {
-        label: "Que tipo de dudas laborales cubre?",
+        label: "¿Qué reviso antes de firmar un finiquito?",
         answer: "Puede orientar tanto a trabajadores como a empleadores en situaciones frecuentes del dia a dia laboral.",
         points: [
           "Contratacion, funciones y condiciones de trabajo.",
@@ -134,10 +148,12 @@ const serviceData = {
     ]
   },
   "proteccion-marca": {
-    title: "Proteccion de marca y activos",
+    title: "Protección de marca y activos",
+    prompt: "¿Qué nombre, logo o creación quieres proteger?",
+    welcome: "Cuéntame qué quieres proteger y para qué productos o servicios lo usas. Podemos revisar los pasos para registrar tu marca.",
     questions: [
       {
-        label: "Por que importa proteger la marca?",
+        label: "¿Cómo averiguo si mi marca ya está registrada?",
         answer: "Porque el nombre y la identidad del negocio tambien son activos. Si no se cuidan, pueden generarse conflictos o perdida de valor.",
         points: [
           "Uso correcto del nombre comercial.",
@@ -148,10 +164,12 @@ const serviceData = {
     ]
   },
   "cumplimiento-prevencion": {
-    title: "Cumplimiento y prevencion",
+    title: "Cumplimiento y prevención",
+    prompt: "¿Qué riesgo u obligación quieres revisar?",
+    welcome: "Cuéntame a qué se dedica tu organización y qué situación quieres prevenir. Si tienes una política o procedimiento, puedes adjuntarlo.",
     questions: [
       {
-        label: "Que significa prevencion legal?",
+        label: "¿Cómo identifico los riesgos legales de mi negocio?",
         answer: "Significa revisar antes de que aparezca el problema. Es una forma de evitar errores costosos y conflictos repetidos.",
         points: [
           "Revision de documentos y procesos sensibles.",
@@ -212,6 +230,8 @@ const widgetHistory = [];
 
 function renderQuestions(serviceKey) {
   const service = serviceData[serviceKey];
+  document.querySelector("#assistant-prompt").textContent = service.prompt;
+  document.querySelector("#assistant-welcome").textContent = service.welcome;
   currentQuestionIndex = 0;
   questionsContainer.innerHTML = "";
 
@@ -222,7 +242,7 @@ function renderQuestions(serviceKey) {
     button.textContent = question.label;
     button.addEventListener("click", () => {
       currentQuestionIndex = index;
-      renderActiveQuestion();
+      renderSuggestion(serviceKey, index);
     });
     questionsContainer.appendChild(button);
   });
@@ -746,7 +766,12 @@ serviceCards.forEach((card) => {
     const { service } = card.dataset;
     serviceSelect.value = service;
     renderQuestions(service);
-    document.querySelector("#asistente").scrollIntoView({ behavior: "smooth", block: "start" });
+    messageInput.focus({ preventScroll: true });
+    if (window.matchMedia("(max-width: 900px)").matches) {
+      messageInput.scrollIntoView({ behavior: "smooth", block: "center" });
+    } else {
+      document.querySelector(".assistant-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   });
 });
 
