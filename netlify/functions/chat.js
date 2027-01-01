@@ -3,6 +3,7 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
 const pdfParse = require("pdf-parse");
 const { ollamaConfig, askOllama } = require("../../lib/ollama");
 const { askGroq } = require("../../lib/groq");
+const { workerGuidance } = require("../../lib/worker-guidance");
 const { cesantiaTurns, eligibility, cesantiaFallback, validCesantiaAnswer } = require("../../lib/cesantia");
 const { buildKnowledgeContext, detectEscalation, getLegalArea } = require("./legal-knowledge");
 
@@ -61,10 +62,12 @@ exports.handler = async (event) => {
       .map(item => ({ role: item.role, content: cleanText(item.content, 1500) })) : [];
     const requestedService = cleanText(body.service, 80);
     const text = normalizeLoose(message);
-    const turns = cesantiaTurns(text, history.filter(m => m.role === "user").map(m => normalizeLoose(m.content)));
+    const previous = history.filter(m => m.role === "user").map(m => normalizeLoose(m.content));
+    const worker = workerGuidance(text, previous);
+    const turns = cesantiaTurns(text, worker ? [] : previous);
     const cesantia = turns.length > 0;
-    const detectedService = cesantia ? "laboral" : detectService(message, documentContext, history);
-    const service = cesantia || requestedService === "auto" ? detectedService : chooseService(requestedService, detectedService, message, documentContext);
+    const detectedService = cesantia || worker ? "laboral" : detectService(message, documentContext, history);
+    const service = cesantia || worker || requestedService === "auto" ? detectedService : chooseService(requestedService, detectedService, message, documentContext);
 
     if (!message) {
       return json(400, { error: "Escribe una consulta antes de enviar" });
@@ -81,6 +84,9 @@ exports.handler = async (event) => {
     }
 
     const shouldEscalate = detectEscalation(`${message} ${documentContext?.name || ""} ${documentContext?.text || ""}`);
+    if (worker?.direct && !cesantia && !documentContext) {
+      return json(200, { service, provider: "local-engine", answer: worker.answer });
+    }
     const cic = !documentContext && eligibility(turns);
     if (cic) return json(200, { service, provider: "local-engine", answer: cic });
     if (!documentContext && /sueldo base/.test(text) && /liquido/.test(text) && /diferencia|es lo mismo/.test(text)) {
@@ -105,11 +111,15 @@ exports.handler = async (event) => {
         return json(200, { service, provider: "local-engine", answer: "Claro, adjúntalo aquí y dime qué te preocupa. Si prefieres, puedes ocultar los datos personales o pegar solo la parte que quieres revisar." });
       }
       const provider = mode === "groq" ? askGroq : askOllama;
-      const result = await provider({ service, message, history, documentContext, shouldEscalate, cesantia });
+      const result = await provider({ service, message, history, documentContext, shouldEscalate, cesantia, worker });
       if (cesantia && !validCesantiaAnswer(text, result?.answer)) {
         return json(200, { service, answer: cesantiaFallback(text), provider: "local-guide", fallback: true });
       }
       if (result) return json(200, { service, ...result });
+      if (worker) {
+        const notice = documentContext ? "No pude confirmar los detalles del adjunto. Como orientación general:\n\n" : "";
+        return json(200, { service, provider: "local-guide", fallback: true, answer: notice + worker.answer });
+      }
 
       let answer;
       if (documentContext && !documentContext.text) {
