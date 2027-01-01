@@ -78,6 +78,14 @@ exports.handler = async (event) => {
     }
 
     const shouldEscalate = detectEscalation(`${message} ${documentContext?.name || ""} ${documentContext?.text || ""}`);
+    const dismissalContext = /desp[ie]d|me (van a echar|echaron)/.test(`${text} ${normalizeLoose(getLastUserMessage(history))}`);
+    if (!documentContext && dismissalContext && /rumor|a lo mejor|quizas|puede que/.test(text)
+        && /que hago manana|sigo yendo|debo (ir|asistir)|voy a trabajar/.test(text)
+        && !/me despidieron|me echaron|no (vuelva|vengas|vayas)|impidieron|negaron|licencia/.test(text)) {
+      return json(200, { service: "laboral", provider: "local-engine", answer: text.includes("rumor")
+        ? "Si solo es un rumor y no tienes otra instrucción de tu empleador, sigue asistiendo a tus turnos normales. Si te impiden entrar, anota la hora y quién te lo indicó, guarda los mensajes y consulta cuanto antes a la Dirección del Trabajo."
+        : "Si solo se habla de un posible despido y no te han indicado otra cosa, mañana preséntate a tu turno habitual. Guarda los mensajes que tengas. ¿Te lo comunicó directamente tu empleador o fue un comentario de otra persona?" });
+    }
     if (mode !== "legacy") {
       if (!documentContext && /documento|archivo|contrato|pdf/.test(text) &&
           /pasarte|adjuntar|subir|enviarte|te mando|lo ?revisas|te puedo mandar/.test(text)) {
@@ -766,7 +774,7 @@ function extractConversationFacts(message, history = [], documentContext = null)
 }
 
 function buildLaborConversationalAnswer(text, facts, shouldEscalate) {
-  if (/solo (es )?(un )?rumor|sigo (yendo|asistiendo|trabajando)|voy a trabajar/.test(text) && !/me despidieron|me echaron/.test(text)) {
+  if (/solo (es )?(un )?rumor/.test(text) && !/me despidieron|me echaron/.test(text)) {
     return "Si solo es un rumor y nadie te ha comunicado el término, sigue cumpliendo tu horario habitual. Si te dicen que no vuelvas, pide que te lo confirmen por escrito y guarda el mensaje. Si te impiden entrar, deja constancia de lo ocurrido y consulta cuanto antes a la Dirección del Trabajo.";
   }
   if (facts.expectsDismissal && (facts.hasNoDocuments || /desp[ie]dir|me echaran/.test(text))) {
