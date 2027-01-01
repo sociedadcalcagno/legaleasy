@@ -3,6 +3,7 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
 const pdfParse = require("pdf-parse");
 const { ollamaConfig, askOllama } = require("../../lib/ollama");
 const { askGroq } = require("../../lib/groq");
+const safety = require("../../assets/safety");
 const { workerGuidance } = require("../../lib/worker-guidance");
 const { planResponse, genericDraft, draftResult } = require("../../lib/drafts");
 const { cesantiaTurns, eligibility, cesantiaFallback, validCesantiaAnswer } = require("../../lib/cesantia");
@@ -14,7 +15,7 @@ const serviceLabels = {
   "apoyo-pymes": "Apoyo a pymes",
   "constitucion-empresas": "Constitución de empresas",
   "documentos-escritos": "Documentos y escritos",
-  "reclamaciones-defensa": "Reclamaciones y defensa",
+  "reclamaciones-defensa": "Apoyo en reclamaciones",
   laboral: "Laboral",
   "proteccion-marca": "Protección de marca y activos",
   "cumplimiento-prevencion": "Cumplimiento y prevención"
@@ -57,7 +58,15 @@ exports.handler = async (event) => {
   try {
     const body = parseBody(event.body);
     const message = cleanText(body.message, 5000);
+    const priority = safety.assess(message, Array.isArray(body.history) ? body.history.slice(-10) : []);
+    if (priority) {
+      const response = priority.level === "review" ? genericDraft({ judicial: true }) : { answer: priority.answer };
+      return json(200, { service: "consultas-legales", provider: "local-engine", priority: priority.level, ...response });
+    }
     const documentContext = await enrichDocumentContext(normalizeDocument(body.document));
+    if (safety.sensitive(documentContext?.text)) {
+      return json(200, { service: "consultas-legales", provider: "local-engine", priority: "safety", answer: safety.assess(documentContext.text).answer });
+    }
     const history = Array.isArray(body.history) ? body.history.slice(-10)
       .filter(item => ["user", "assistant"].includes(item?.role) && typeof item.content === "string")
       .map(item => ({ role: item.role, content: item.content.replace(/\s+/g, " ").trim().slice(-2000) })) : [];
@@ -82,11 +91,11 @@ exports.handler = async (event) => {
 
     if (plan.local) return json(200, { service: "laboral", provider: "local-engine", ...plan.local });
     if (plan.draft) {
+      if (plan.draft.judicial) return json(200, { service, provider: "local-engine", ...genericDraft(plan.draft) });
       const provider = mode === "groq" ? askGroq : askOllama;
       const result = await provider({ service, message, history, documentContext, worker, cesantia, draft: plan.draft });
       if (result && result.answer.length >= 100 && result.answer.includes("\n") && !result.answer.endsWith("?")) {
-        const note = plan.draft.judicial ? "Minuta para revisión profesional. No reemplaza una presentación judicial." :
-          "Revisa el contenido y los requisitos del destinatario antes de usarlo. No se ha enviado nada.";
+        const note = "Revisa el contenido y los requisitos del destinatario antes de usarlo. No se ha enviado nada.";
         return json(200, { service, provider: result.provider, ...draftResult({ title: plan.draft.title, body: result.answer, note }) });
       }
       return json(200, { service, provider: "local-guide", fallback: true, ...genericDraft(plan.draft) });

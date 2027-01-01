@@ -116,7 +116,7 @@ const serviceData = {
     ]
   },
   "reclamaciones-defensa": {
-    title: "Reclamaciones y defensa",
+    title: "Apoyo en reclamaciones",
     prompt: "¿Quieres presentar un reclamo o responder uno?",
     welcome: "Cuéntame qué pasó y qué respuesta esperas. Si recibiste una notificación, dime cuándo llegó y si indica un plazo.",
     questions: [
@@ -227,11 +227,100 @@ let widgetDocumentContext = null;
 let leadContext = null;
 const conversationHistory = [];
 const widgetHistory = [];
+const privacyInfo = document.querySelector("#privacy-info");
+const leadConsent = document.querySelector("#lead-consent");
+const fileConsent = document.querySelector("#lead-file-consent");
+const pageRequests = new AbortController();
+let exiting = false;
+
+function quickExit(event) {
+  event.preventDefault();
+  if (exiting) return;
+  exiting = true;
+  document.documentElement.style.visibility = "hidden";
+  pageRequests.abort();
+  conversationHistory.length = widgetHistory.length = 0;
+  documentContext = widgetDocumentContext = leadContext = null;
+  document.querySelectorAll("video").forEach(video => video.pause());
+  document.querySelectorAll("input, textarea").forEach(field => { field.value = ""; });
+  document.body.replaceChildren();
+  document.title = "";
+  window.location.replace("https://www.google.cl/");
+}
+
+document.querySelectorAll("[data-quick-exit]").forEach(control => control.addEventListener("click", quickExit));
+document.querySelectorAll("[data-privacy]").forEach(control => control.addEventListener("click", () => privacyInfo.showModal()));
+let escapeTimes = [];
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.repeat) return;
+  escapeTimes = escapeTimes.filter(time => event.timeStamp - time < 1600);
+  escapeTimes.push(event.timeStamp);
+  if (escapeTimes.length >= 3) quickExit(event);
+}, true);
+
+// Don't forward a safety disclosure, its history or any attached file to the chat provider.
+const protectedChats = new Set();
+function handleSafety(source, message, attachment) {
+  const active = protectedChats.has(source);
+  const prior = active ? [{ role: "user", content: "vif" }] : [];
+  const result = legalEasySafety.sensitive(attachment?.text) ?
+    legalEasySafety.assess(attachment.text) : legalEasySafety.assess(message, prior);
+  if (result?.level !== "safety") return false;
+  protectedChats.add(source);
+  const widget = source === "widget";
+  const container = widget ? agentWidgetBody : chatLog;
+  const input = widget ? agentWidgetInput : messageInput;
+  const restricted = widget ? [agentWidgetDerive, agentWidgetFile] : [deriveButton, scheduleButton, documentUpload];
+  restricted.forEach(control => { control.disabled = true; });
+  input.value = "";
+  input.blur();
+  if (widget) {
+    widgetHistory.length = 0;
+    widgetDocumentContext = null;
+    agentWidgetFile.value = "";
+    agentWidgetFileStatus.textContent = "";
+  } else {
+    conversationHistory.length = 0;
+    documentContext = null;
+    documentUpload.value = "";
+    documentPreview.textContent = "Sin documento cargado";
+    setAssistantStatus("Ayuda inmediata");
+  }
+  container.replaceChildren();
+  (widget ? addWidgetMessage : addChatMessage)("assistant", result.answer);
+  const controls = document.createElement("div");
+  controls.className = "safety-actions";
+  for (const number of ["133", "131", "149", "1455"]) {
+    const link = document.createElement("a");
+    link.href = `tel:${number}`;
+    link.textContent = `Llamar al ${number}`;
+    controls.append(link);
+  }
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.textContent = "Borrar y comenzar otra consulta";
+  reset.onclick = () => {
+    protectedChats.delete(source);
+    restricted.forEach(control => { control.disabled = false; });
+    container.replaceChildren();
+    input.value = "";
+    if (!widget) setAssistantStatus("Listo");
+    (widget ? addWidgetMessage : addChatMessage)("assistant", "Soy un asistente de IA de orientación general. ¿Qué quieres aclarar?");
+    if (!widget) container.querySelector("p").id = "assistant-welcome";
+    input.focus();
+  };
+  controls.append(reset);
+  container.lastElementChild.append(controls);
+  container.scrollTop = 0;
+  if (!widget) container.scrollIntoView({ block: "start", behavior: "instant" });
+  return true;
+}
 
 function renderQuestions(serviceKey) {
   const service = serviceData[serviceKey];
   document.querySelector("#assistant-prompt").textContent = service.prompt;
-  document.querySelector("#assistant-welcome").textContent = service.welcome;
+  const welcome = document.querySelector("#assistant-welcome");
+  if (welcome) welcome.textContent = service.welcome;
   currentQuestionIndex = 0;
   questionsContainer.innerHTML = "";
 
@@ -293,7 +382,8 @@ function appendDraftActions(article, draft) {
   download.textContent = "Descargar .txt";
   download.addEventListener("click", () => {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob(["\uFEFF", draft.body], { type: "text/plain;charset=utf-8" }));
+    const notice = "LegalEasy · Borrador generado con IA para orientación general. Revisa y adapta el texto antes de usarlo. No sustituye la asesoría de un abogado ni se ha presentado ante una autoridad.\n\n";
+    link.href = URL.createObjectURL(new Blob(["\uFEFF", notice, draft.body], { type: "text/plain;charset=utf-8" }));
     link.download = `LegalEasy - ${draft.title}.txt`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
@@ -624,6 +714,7 @@ async function sendMessage() {
   }
 
   const service = serviceSelect.value;
+  if (handleSafety("assistant", message, documentContext)) return;
   const requestHistory = conversationHistory.slice(-8);
 
   addChatMessage("user", message);
@@ -637,6 +728,7 @@ async function sendMessage() {
 
   try {
     const response = await fetch("/api/chat", {
+      signal: pageRequests.signal,
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -655,6 +747,7 @@ async function sendMessage() {
     const data = await readJsonSafe(response);
     await keepNaturalPace(startedAt);
     removeTypingState();
+    if (data.priority === "safety") return handleSafety("assistant", "vif");
 
     if (!response.ok) {
       const answer = buildClientFallbackAnswer(service, message, documentContext);
@@ -717,7 +810,7 @@ documentUpload.addEventListener("change", async () => {
 
   if (!allowedExtensions.includes(extension)) {
     documentContext = null;
-    documentPreview.innerHTML = `<strong>${file.name}</strong><span>Formato no soportado por ahora. Usa PDF, DOCX, JPG, PNG o texto plano.</span>`;
+    documentPreview.textContent = `${file.name} · Formato no compatible. Usa PDF, DOCX, JPG, PNG o texto plano.`;
     addChatMessage("assistant", "Ese formato no esta soportado todavia. Puedes subir PDF, DOCX, JPG, PNG o un archivo TXT con el contenido del documento.");
     return;
   }
@@ -732,7 +825,7 @@ documentUpload.addEventListener("change", async () => {
     readable: true
   };
 
-  documentPreview.innerHTML = `<strong>${file.name}</strong><span>${cleanedText.length} caracteres listos para analizar</span>`;
+  documentPreview.textContent = `${file.name} · ${cleanedText.length} caracteres listos para analizar`;
   setAssistantStatus("Documento listo");
   addChatMessage("assistant", `Documento cargado: ${file.name}. Ahora preguntame que quieres revisar, resumir o detectar.`);
 });
@@ -855,7 +948,7 @@ function fitAgentWidget() {
   agentWidget.style.removeProperty("right");
   agentWidget.style.removeProperty("bottom");
   resizeComposer();
-  agentWidgetBody.scrollTop = agentWidgetBody.scrollHeight;
+  if (!protectedChats.has("widget")) agentWidgetBody.scrollTop = agentWidgetBody.scrollHeight;
 }
 
 window.addEventListener("resize", fitAgentWidget);
@@ -929,9 +1022,7 @@ function buildLeadSummary(source) {
   const history = source === "widget" ? widgetHistory : conversationHistory;
   const documentData = source === "widget" ? widgetDocumentContext : documentContext;
   const lastUserMessage = [...history].reverse().find((item) => item.role === "user")?.content || "";
-  const lastAssistantMessage = [...history].reverse().find((item) => item.role === "assistant")?.content || "";
   const service = source === "widget" ? "auto" : serviceSelect.value;
-  const documentLine = documentData?.name ? `Documento adjunto: ${documentData.name}.` : "Sin documento adjunto en el agente.";
 
   return {
     source,
@@ -942,12 +1033,7 @@ function buildLeadSummary(source) {
     documentExtension: documentData?.extension || "",
     documentFileBase64: documentData?.fileBase64 || "",
     documentText: documentData?.text || "",
-    history,
-    message: [
-      documentLine,
-      lastUserMessage ? `Consulta del usuario: ${lastUserMessage}` : "Consulta del usuario: pendiente de completar.",
-      lastAssistantMessage ? `Respuesta previa del agente: ${lastAssistantMessage.slice(0, 1200)}` : ""
-    ].filter(Boolean).join("\n\n")
+    message: lastUserMessage.slice(0, 3000)
   };
 }
 
@@ -999,8 +1085,15 @@ leadResult.addEventListener("close", () => {
 });
 
 function openLeadModal(source = "assistant", wantsAppointment = false) {
+  if (protectedChats.has(source)) {
+    (source === "widget" ? agentWidgetBody : chatLog).scrollTop = 0;
+    return;
+  }
   leadOpener = document.activeElement;
   leadContext = buildLeadSummary(source);
+  fileConsent.checked = leadConsent.checked = false;
+  document.querySelector("#lead-file-option").hidden = !leadContext.documentName;
+  document.querySelector("#lead-file-label").textContent = `Incluir archivo: ${leadContext.documentName}`;
   leadMessage.value = leadContext.message;
   leadWantsAppointment.checked = wantsAppointment;
   leadStatus.textContent = "";
@@ -1023,6 +1116,15 @@ async function submitLead(event) {
   const email = leadEmail.value.trim();
   const phone = leadPhone.value.trim();
   const message = leadMessage.value.trim();
+  if (!leadConsent.checked) return;
+  if (legalEasySafety.sensitive(message) || (fileConsent.checked && legalEasySafety.sensitive(leadContext.documentText))) {
+    const source = leadContext.source;
+    closeLeadModal();
+    leadForm.reset();
+    leadContext = null;
+    handleSafety(source, "vif");
+    return;
+  }
 
   if (!name || !email || !message) {
     leadStatus.textContent = "Indica tu nombre, email de contacto y un resumen del caso. El email es necesario para enviarte copia.";
@@ -1032,12 +1134,15 @@ async function submitLead(event) {
   leadSubmitButton.disabled = true;
   leadStatus.textContent = "";
   const payload = {
-    ...leadContext, name, email, phone, message,
+    ...(fileConsent.checked ? leadContext : { source: leadContext.source, service: leadContext.service }),
+    name, email, phone, message, contactConsent: true, fileConsent: fileConsent.checked,
     wantsAppointment: leadWantsAppointment.checked,
     appointmentPreference: leadAppointmentPreference.value.trim()
   };
   showLeadResult("sending", payload);
   const controller = new AbortController();
+  const abortLead = () => controller.abort();
+  pageRequests.signal.addEventListener("abort", abortLead, { once: true });
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
     const response = await fetch("/api/leads", {
@@ -1058,11 +1163,13 @@ async function submitLead(event) {
   } catch {
     showLeadResult("unknown", payload);
   } finally {
+    pageRequests.signal.removeEventListener("abort", abortLead);
     clearTimeout(timer);
   }
 }
 
 async function sendWidgetMessage(message) {
+  if (handleSafety("widget", message, widgetDocumentContext)) return;
   addWidgetMessage("user", message);
   const requestHistory = widgetHistory.slice(-8);
   widgetHistory.push({ role: "user", content: message });
@@ -1072,6 +1179,7 @@ async function sendWidgetMessage(message) {
 
   try {
     const response = await fetch("/api/chat", {
+      signal: pageRequests.signal,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1084,6 +1192,7 @@ async function sendWidgetMessage(message) {
     const data = await readJsonSafe(response);
     await keepNaturalPace(startedAt);
     pendingMessage.remove();
+    if (data.priority === "safety") return handleSafety("widget", "vif");
     const detectedService = detectClientService(message, widgetDocumentContext);
     const answer = response.ok ? data.answer : buildClientFallbackAnswer(detectedService, message, widgetDocumentContext);
     addWidgetMessage("assistant", answer, data.draft);

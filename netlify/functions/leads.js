@@ -1,9 +1,12 @@
+const { authorizedContact } = require("../../lib/contact");
+
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
     return json(405, { error: "Método no permitido" });
   }
 
-  const body = parseBody(event.body);
+  const body = authorizedContact(parseBody(event.body));
+  if (!body) return json(400, { error: "Revisa la autorización y evita enviar antecedentes sensibles." });
   const id = `LE-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
   const toEmail = "contacto@arkodata.cl";
   const fromEmail = `LegalEasy <${toEmail}>`;
@@ -59,8 +62,7 @@ async function sendLeadEmail({ id, body, toEmail, fromEmail }) {
     });
 
     if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      console.error("Resend error", { status: response.status, message: data?.message || data?.error || "Sin detalle" });
+      console.error("Resend error", { status: response.status });
       return { ok: false, reason: response.status >= 500 ? "unknown" : "resend_error" };
     }
 
@@ -81,7 +83,6 @@ function buildLeadEmailText(id, body) {
 }
 
 function buildLeadRows(id, body) {
-  const history = Array.isArray(body.history) ? body.history.slice(-8).map((item) => `${item?.role === "assistant" ? "LegalEasy" : "Usuario"}: ${cleanText(item?.content, 1000)}`).join("\n\n") : "";
   return [
     ["ID", id],
     ["Fecha", new Date().toISOString()],
@@ -95,7 +96,7 @@ function buildLeadRows(id, body) {
     ["Documento", cleanText(body.documentName, 180)],
     ["Tipo documento", cleanText(body.documentType, 120)],
     ["Resumen", cleanText(body.message, 3000)],
-    ["Historial", history]
+    ["Autorización", body.fileConsent ? "Contacto y archivo" : "Solo contacto y resumen"]
   ];
 }
 

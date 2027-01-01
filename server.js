@@ -201,7 +201,8 @@ async function handleChat(request, response) {
 }
 
 async function handleCreateLead(request, response) {
-  const body = await readJsonBody(request);
+  const body = require("./lib/contact").authorizedContact(await readJsonBody(request));
+  if (!body) return sendJson(response, 400, { error: "Revisa la autorización y evita enviar antecedentes sensibles." });
   const name = cleanText(body.name, 120);
   const email = cleanText(body.email, 180);
   const phone = cleanText(body.phone, 60);
@@ -216,11 +217,6 @@ async function handleCreateLead(request, response) {
   const documentExtension = cleanText(body.documentExtension, 20);
   const documentFileBase64 = typeof body.documentFileBase64 === "string" ? body.documentFileBase64.slice(0, 9_000_000) : "";
   const documentText = cleanText(body.documentText, 12000);
-  const history = Array.isArray(body.history) ? body.history.slice(-10).map((item) => ({
-    role: item?.role === "assistant" ? "assistant" : "user",
-    content: cleanText(item?.content, 1600)
-  })).filter((item) => item.content) : [];
-
   if (!name || !isValidEmail(email) || !message) {
     sendJson(response, 400, {
       error: "Indica nombre, email de contacto valido y una descripcion breve del caso."
@@ -246,7 +242,8 @@ async function handleCreateLead(request, response) {
     documentExtension,
     documentFileBase64,
     documentText,
-    history
+    contactConsent: true,
+    fileConsent: Boolean(body.fileConsent)
   };
 
   await fs.promises.mkdir(dataDir, { recursive: true });
