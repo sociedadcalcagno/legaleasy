@@ -690,6 +690,12 @@ a {
   resize: vertical;
 }
 
+#assistant-send-button {
+  width: 100%;
+  margin-top: 0.5rem;
+  cursor: pointer;
+}
+
 .assistant-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1426,14 +1432,19 @@ a {
 }
 
 .agent-widget {
+  --visible-height: 100vh;
+  --visible-height: 100dvh;
+  --bottom-gap: 6.25rem;
   position: fixed;
   right: 1.25rem;
-  bottom: 6.25rem;
-  z-index: 79;
+  bottom: calc(var(--keyboard-offset, 0px) + var(--bottom-gap));
+  z-index: 81;
   display: grid;
-  grid-template-rows: auto minmax(280px, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   width: min(440px, calc(100vw - 2rem));
-  max-height: min(760px, calc(100vh - 7rem));
+  height: min(760px, calc(var(--visible-height) - var(--bottom-gap) - 0.75rem));
+  overflow-wrap: anywhere;
   border: 1px solid rgba(95, 44, 145, 0.16);
   border-radius: 30px;
   background: linear-gradient(180deg, #fffdf8, #fff8ec);
@@ -1452,6 +1463,7 @@ a {
 }
 
 .agent-widget-header {
+  touch-action: none;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1513,6 +1525,8 @@ a {
 }
 
 .agent-widget-body {
+  min-height: 0;
+  overscroll-behavior: contain;
   display: grid;
   align-content: start;
   gap: 0.85rem;
@@ -1581,6 +1595,7 @@ a {
 
 .agent-widget-tools {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.45rem;
 }
 
@@ -1619,22 +1634,30 @@ a {
 }
 
 .agent-widget-tools small {
+  grid-column: 1 / -1;
+  overflow: auto;
+  max-height: 3em;
   color: #59647b;
   line-height: 1.4;
 }
 
+.agent-widget-tools small:empty {
+  display: none;
+}
+
 .agent-widget-input-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.6rem;
   align-items: end;
 }
 
 .agent-widget-form textarea {
-  min-height: 56px;
-  max-height: 150px;
+  min-height: 52px;
+  max-height: clamp(52px, calc(var(--visible-height) * 0.18), 140px);
   padding: 0.75rem;
-  resize: vertical;
+  resize: none;
+  line-height: 1.5;
 }
 
 .agent-widget-form button[type="submit"] {
@@ -1828,17 +1851,41 @@ a {
 
   .agent-widget {
     right: 0.75rem;
-    bottom: 5.25rem;
+    --bottom-gap: max(0.75rem, env(safe-area-inset-bottom));
     width: calc(100vw - 1.5rem);
-    max-height: calc(100vh - 5.75rem);
     border-radius: 24px;
-  }
-
-  .agent-widget-input-row {
-    grid-template-columns: 1fr;
   }
 
   .lead-form-grid {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 640px), (max-height: 560px) {
+  .agent-widget-header, .agent-widget-form, .agent-widget-body {
+    padding: 0.65rem;
+    gap: 0.5rem;
+  }
+  .agent-widget-avatar, .floating-agent[aria-expanded="true"] {
+    display: none;
+  }
+  .agent-widget-profile small {
+    font-size: 0.75rem;
+  }
+  .agent-widget-form button[type="submit"] {
+    padding: 0 0.8rem;
+  }
+}
+
+.agent-widget.compact {
+  --bottom-gap: 8px;
+}
+.agent-widget.compact .agent-widget-profile small,
+.agent-widget.compact .agent-widget-avatar {
+  display: none;
+}
+.agent-widget.compact .agent-widget-header,
+.agent-widget.compact .agent-widget-form {
+  padding: 0.4rem;
+  gap: 0.4rem;
 }

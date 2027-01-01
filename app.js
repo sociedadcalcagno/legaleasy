@@ -558,6 +558,7 @@ function openLeadEmailFallback(payload) {
 }
 
 async function sendMessage() {
+  if (sendButton.disabled) return;
   const message = messageInput.value.trim();
   if (!message) {
     messageInput.focus();
@@ -715,12 +716,26 @@ sendButton.addEventListener("click", () => {
   sendMessage();
 });
 
-messageInput.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey) {
+function bindChatEnter(input, submit) {
+  let shiftEnter = false;
+  input.addEventListener("keydown", event => {
+    shiftEnter = event.key === "Enter" && event.shiftKey;
+    if (event.key !== "Enter" || shiftEnter || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
-    sendMessage();
-  }
-});
+    if (!event.repeat) submit();
+  });
+  input.addEventListener("keyup", () => { shiftEnter = false; });
+  input.addEventListener("blur", () => { shiftEnter = false; });
+  // Algunos teclados virtuales solo notifican la inserción del salto de línea.
+  input.addEventListener("beforeinput", event => {
+    if (shiftEnter || event.isComposing || !event.cancelable) return;
+    if (!["insertLineBreak", "insertParagraph"].includes(event.inputType)) return;
+    event.preventDefault();
+    submit();
+  });
+}
+
+bindChatEnter(messageInput, sendMessage);
 
 serviceCards.forEach((card) => {
   card.addEventListener("click", (event) => {
@@ -761,11 +776,36 @@ function closeImageModal() {
   imageModalImg.src = "";
 }
 
+function resizeComposer() {
+  agentWidgetInput.style.height = "auto";
+  agentWidgetInput.style.height = `${agentWidgetInput.scrollHeight + 2}px`;
+}
+
+function fitAgentWidget() {
+  if (!agentWidget.classList.contains("is-open")) return;
+  const viewport = window.visualViewport;
+  const height = viewport?.height ?? window.innerHeight;
+  const offset = Math.max(0, window.innerHeight - height - (viewport?.offsetTop ?? 0));
+  agentWidget.style.setProperty("--visible-height", `${height}px`);
+  agentWidget.style.setProperty("--keyboard-offset", `${offset}px`);
+  agentWidget.classList.toggle("compact", height < 560);
+  agentWidget.style.removeProperty("right");
+  agentWidget.style.removeProperty("bottom");
+  resizeComposer();
+  agentWidgetBody.scrollTop = agentWidgetBody.scrollHeight;
+}
+
+window.addEventListener("resize", fitAgentWidget);
+window.visualViewport?.addEventListener("resize", fitAgentWidget);
+window.visualViewport?.addEventListener("scroll", fitAgentWidget);
+agentWidgetInput.addEventListener("input", resizeComposer);
+
 function openAgentWidget() {
   agentWidget.classList.add("is-open");
   agentWidget.setAttribute("aria-hidden", "false");
   floatingAgentToggle.setAttribute("aria-expanded", "true");
-  agentWidgetInput.focus();
+  fitAgentWidget();
+  agentWidgetInput.focus({ preventScroll: true });
 }
 
 function minimizeAgentWidget() {
@@ -1013,8 +1053,9 @@ let dragStartY = 0;
 let widgetStartRight = 0;
 let widgetStartBottom = 0;
 
-document.querySelector(".agent-widget-header").addEventListener("pointerdown", (event) => {
-  if (event.target.closest("button")) {
+const widgetHeader = document.querySelector(".agent-widget-header");
+widgetHeader.addEventListener("pointerdown", (event) => {
+  if (event.target.closest("button") || window.innerWidth <= 640 || agentWidget.classList.contains("compact")) {
     return;
   }
   isDraggingAgent = true;
@@ -1023,22 +1064,21 @@ document.querySelector(".agent-widget-header").addEventListener("pointerdown", (
   const rect = agentWidget.getBoundingClientRect();
   widgetStartRight = window.innerWidth - rect.right;
   widgetStartBottom = window.innerHeight - rect.bottom;
-  agentWidget.setPointerCapture(event.pointerId);
+  widgetHeader.setPointerCapture(event.pointerId);
 });
 
-document.querySelector(".agent-widget-header").addEventListener("pointermove", (event) => {
+widgetHeader.addEventListener("pointermove", (event) => {
   if (!isDraggingAgent) {
     return;
   }
   const nextRight = Math.max(8, widgetStartRight - (event.clientX - dragStartX));
   const nextBottom = Math.max(8, widgetStartBottom - (event.clientY - dragStartY));
-  agentWidget.style.right = `${nextRight}px`;
-  agentWidget.style.bottom = `${nextBottom}px`;
+  agentWidget.style.right = `${Math.min(nextRight, window.innerWidth - agentWidget.offsetWidth - 8)}px`;
+  agentWidget.style.bottom = `${Math.min(nextBottom, window.innerHeight - agentWidget.offsetHeight - 8)}px`;
 });
 
-document.querySelector(".agent-widget-header").addEventListener("pointerup", (event) => {
+widgetHeader.addEventListener("lostpointercapture", () => {
   isDraggingAgent = false;
-  agentWidget.releasePointerCapture(event.pointerId);
 });
 
 floatingAgentToggle.addEventListener("click", () => {
@@ -1056,22 +1096,25 @@ agentWidgetSection.addEventListener("click", () => {
   document.querySelector("#asistente").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
-agentWidgetForm.addEventListener("submit", (event) => {
+const widgetSendButton = agentWidgetForm.querySelector('button[type="submit"]');
+agentWidgetForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (widgetSendButton.disabled) return;
   const message = agentWidgetInput.value.trim();
   if (!message) {
     agentWidgetInput.focus();
     return;
   }
   agentWidgetInput.value = "";
-  sendWidgetMessage(message);
-});
-
-agentWidgetInput.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey) {
-    event.preventDefault();
-    agentWidgetForm.requestSubmit();
+  resizeComposer();
+  widgetSendButton.disabled = true;
+  try {
+    await sendWidgetMessage(message);
+  } finally {
+    widgetSendButton.disabled = false;
   }
 });
+
+bindChatEnter(agentWidgetInput, () => agentWidgetForm.requestSubmit());
 
 renderQuestions(serviceSelect.value);

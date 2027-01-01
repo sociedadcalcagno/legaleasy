@@ -308,7 +308,8 @@
             </div>
 
             <label for="assistant-message">Haz tu pregunta</label>
-            <textarea id="assistant-message" rows="5" placeholder="Ejemplo: quiero revisar un contrato de arriendo antes de firmarlo, ¿qué debería mirar primero?"></textarea>
+            <textarea id="assistant-message" rows="3" enterkeyhint="send" placeholder="Ejemplo: quiero revisar un contrato de arriendo antes de firmarlo, ¿qué debería mirar primero?"></textarea>
+            <button class="button primary" id="assistant-send-button" type="button">Enviar mensaje</button>
 
             <div class="assistant-actions">
               <button class="button secondary" id="assistant-use-question-button" type="button">
@@ -319,9 +320,6 @@
               </button>
               <button class="button secondary" id="assistant-schedule-button" type="button">
                 Agendar cita
-              </button>
-              <button class="button primary" id="assistant-send-button" type="button">
-                Preguntar al asistente
               </button>
             </div>
           </div>
@@ -429,7 +427,7 @@
         </div>
       </div>
       <div class="agent-widget-actions">
-        <button type="button" id="agent-widget-section" aria-label="Ir a seccion completa">Seccion</button>
+        <button type="button" id="agent-widget-section" aria-label="Ir a sección completa">Sección</button>
         <button type="button" id="agent-widget-minimize" aria-label="Minimizar agente">_</button>
       </div>
     </div>
@@ -444,13 +442,13 @@
       <div class="agent-widget-tools">
         <label class="agent-widget-upload">
           <input id="agent-widget-file" type="file" accept=".txt,.md,.csv,.json,.html,.htm,.pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-          <span>Subir documento</span>
+          <span>Adjuntar</span>
         </label>
-        <button class="agent-widget-derive" id="agent-widget-derive" type="button">Derivar a asistente</button>
-        <small id="agent-widget-file-status">El agente detecta el área legal automáticamente.</small>
+        <button class="agent-widget-derive" id="agent-widget-derive" type="button">Derivar caso</button>
+        <small id="agent-widget-file-status" aria-live="polite"></small>
       </div>
       <div class="agent-widget-input-row">
-        <textarea id="agent-widget-input" rows="2" placeholder="Escribe tu consulta legal..."></textarea>
+        <textarea id="agent-widget-input" rows="1" enterkeyhint="send" aria-label="Tu consulta" placeholder="Escribe tu consulta…"></textarea>
         <button type="submit">Enviar</button>
       </div>
     </form>
