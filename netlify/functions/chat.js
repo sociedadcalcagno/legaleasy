@@ -78,6 +78,9 @@ exports.handler = async (event) => {
     }
 
     const shouldEscalate = detectEscalation(`${message} ${documentContext?.name || ""} ${documentContext?.text || ""}`);
+    if (!documentContext && /sueldo base/.test(text) && /liquido/.test(text) && /diferencia|es lo mismo/.test(text)) {
+      return json(200, { service: "laboral", provider: "local-engine", answer: "El sueldo base es la parte fija que pactaste en el contrato. El bruto puede ser mayor porque puede incluir bonos, comisiones y horas extra. El líquido es lo que recibes tras aplicar los descuentos al total de haberes.\n\nPor ejemplo, si tu base es $700.000 y ese mes ganas $100.000 en comisiones, sumas $800.000 antes de descuentos. Para saber cuánto recibirás hay que mirar los demás haberes y descuentos de la liquidación." });
+    }
     const dismissalContext = /desp[ie]d|me (van a echar|echaron)/.test(`${text} ${normalizeLoose(getLastUserMessage(history))}`);
     if (!documentContext && /me despidieron|estoy despedid[oa]|me echaron|despido verbal/.test(text)
         && /verbal|de palabra|en persona|sin carta|no me (dieron|entregaron|entrego) carta|que no vuelva/.test(text)
